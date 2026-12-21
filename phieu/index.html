@@ -354,7 +354,7 @@ img.xemPhieu{display:block;width:100%;border:1px solid var(--bd);border-radius:8
 </form></dialog>
 
 <dialog id="dlgQuet" style="padding:12px">
-  <h3 style="margin:0 0 8px">Quét IMEI / Serial</h3>
+  <h3 style="margin:0 0 8px" id="qTieuDe">Quét IMEI / Serial</h3>
   <div style="position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3">
     <video id="qVideo" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>
     <div style="position:absolute;left:8%;right:8%;top:38%;height:24%;border:2px solid #22c55e;border-radius:8px;box-shadow:0 0 0 999px #0005"></div>
@@ -401,6 +401,14 @@ img.xemPhieu{display:block;width:100%;border:1px solid var(--bd);border-radius:8
   <div class="f"><span>Quên chấm ra 1 ca được tính (công)</span><input id="cfThieu" inputmode="decimal"></div>
   <div class="row"><div class="f sp"><span>Nhắc chưa chấm vào sau giờ vào ca (phút, 0 = tắt)</span><input id="cfNV" inputmode="numeric"></div><div class="f sp"><span>Nhắc quên chấm ra sau giờ phải làm (phút, 0 = tắt)</span><input id="cfNhac" inputmode="numeric"></div></div>
   <div class="row"><div class="f sp"><span>Số ngày được nghỉ mỗi tháng</span><input id="cfSNN" inputmode="decimal"></div><div class="f sp"><span>Tự ý nghỉ 1 ca trừ (điểm thi đua)</span><input id="cfTV" inputmode="decimal"></div></div>
+  <div class="f"><span>Cách chấm công</span>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cfQR" style="width:auto">Bắt quét mã QR dán ở cửa hàng</label>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cfNgoai" style="width:auto">Cho chấm ngoài vùng (ghi lý do). Bỏ tích = ngoài vùng báo lỗi, không chấm được</label>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cfAnh" style="width:auto">Bắt chụp ảnh mặt</label></div>
+  <div class="f"><span>Mã QR chấm công (in ra, dán ở cửa hàng)</span>
+    <div id="cfQRAnh" style="text-align:center"></div>
+    <div class="row"><button class="ghost sp" type="button" onclick="hienQRCC(false)">🔳 Hiện mã QR</button><button class="ghost sp" type="button" onclick="taiQRCC()">📥 Tải ảnh để in</button></div>
+    <button class="ghost" type="button" style="width:100%;margin-top:6px" onclick="hienQRCC(true)">🔄 Đổi mã mới (mã cũ hết dùng được)</button></div>
   <div class="f"><span>Người phải chấm công (không chấm, không báo nghỉ = tự ý nghỉ)</span><div id="cfDS" style="display:flex;flex-wrap:wrap;gap:6px 14px"></div></div>
   <div class="row"><button class="ghost sp" type="button" onclick="$('dlgCCCfg').close()">Huỷ</button><button class="sp" type="button" onclick="luuCfgCC()">Lưu</button></div>
 </form></dialog>
@@ -825,20 +833,20 @@ async function luuForm(){
 function capNhatDS(p){const i=DS.findIndex(x=>x.id===p.id),j=CU.findIndex(x=>x.id===p.id);if(j>=0)CU.splice(j,1);if(i<0){DS.unshift(p);if(j<0)TONG++}else DS[i]=p;veDs();luuCache()}
 
 /* ---------- QUÉT IMEI ---------- */
-let QR=null;
+let QR=null,QUET_CC=false;
 function napZXing(){if(window.ZXing)return Promise.resolve();return new Promise((ok,loi)=>{const s=document.createElement('script');
   s.src=['https:','','cdn.jsdelivr.net','npm','@zxing','library@0.21.3','umd','index.min.js'].join('/');s.onload=()=>ok();s.onerror=()=>loi(new Error('Không tải được bộ đọc mã vạch, kiểm tra mạng.'));document.head.appendChild(s)})}
 function docGia(){const Z=ZXing,h=new Map(),F=Z.BarcodeFormat;
   h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[F.CODE_128,F.CODE_39,F.CODE_93,F.EAN_13,F.EAN_8,F.UPC_A,F.ITF,F.QR_CODE,F.DATA_MATRIX]);h.set(Z.DecodeHintType.TRY_HARDER,true);
   return new Z.BrowserMultiFormatReader(h,300)}
-async function moQuet(){$('qTT').textContent='Đang mở camera...';$('dlgQuet').showModal();
+async function moQuet(cc){QUET_CC=!!cc;$('qTieuDe').textContent=cc?'Quét mã QR chấm công':'Quét IMEI / Serial';$('qTT').textContent='Đang mở camera...';$('dlgQuet').showModal();
   try{await napZXing();QR=docGia();
     await QR.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}},$('qVideo'),(r)=>{if(r)xongQuet(r.getText())});
-    $('qTT').textContent='Đưa mã vạch hoặc mã QR vào khung xanh, giữ máy yên.'}
+    $('qTT').textContent=QUET_CC?'Đưa mã QR dán ở cửa hàng vào khung xanh.':'Đưa mã vạch hoặc mã QR vào khung xanh, giữ máy yên.'}
   catch(e){$('qTT').textContent=(window.ZXing?'Không mở được camera trực tiếp trên trình duyệt này. ':e.message+' ')+'Bấm "Chụp ảnh mã vạch để đọc" bên dưới.'}}
 function dongQuet(){try{QR&&QR.reset()}catch(e){}QR=null;if($('dlgQuet').open)$('dlgQuet').close()}
 $('dlgQuet').addEventListener('close',()=>{try{QR&&QR.reset()}catch(e){}QR=null});
-function xongQuet(t){setTimeout(xemTruoc,0);t=String(t||'').trim().replace(/^(S\/?N|SN|IMEI)\s*[:：]?\s*/i,'');if(!t)return;dongQuet();$('fmImei').value=t;toast('Đã quét: '+t,3500);if(navigator.vibrate)navigator.vibrate(80)}
+function xongQuet(t){if(QUET_CC){t=String(t||'').trim();if(!t)return;dongQuet();quetXongCC(t);return}setTimeout(xemTruoc,0);t=String(t||'').trim().replace(/^(S\/?N|SN|IMEI)\s*[:：]?\s*/i,'');if(!t)return;dongQuet();$('fmImei').value=t;toast('Đã quét: '+t,3500);if(navigator.vibrate)navigator.vibrate(80)}
 async function quetAnh(inp){const f=inp.files[0];inp.value='';if(!f)return;$('qTT').textContent='Đang đọc ảnh...';
   try{await napZXing();const {im,u}=await docAnh(f);const t=await docMaTuAnh(im);URL.revokeObjectURL(u);
     if(t)xongQuet(t);else $('qTT').textContent='Không đọc được mã trong ảnh. Chụp gần hơn, rõ nét, mã vạch nằm ngang và đủ sáng rồi thử lại.'}
@@ -1039,33 +1047,49 @@ function gioMay(){const d=new Date();return d.getHours()*60+d.getMinutes()}
 function theoCa(hn,i){const x=(hn||[]).filter(o=>String(o.ca)===String(i));return{vao:x.find(o=>o.loai==='Vào'),ra:x.filter(o=>o.loai==='Ra').sort((a,b)=>a.luc<b.luc?-1:1).pop()}}
 /* ca sẽ nhận lượt chấm: Vào = ca theo giờ hiện tại, Ra = ca muộn nhất đã chấm vào (giống máy chủ) */
 function caDich(loai){const cfg=CC.cfg,cas=dsCaC(cfg),hn=CC.homNay||[];if(loai==='vao')return caGio(cfg,gioMay());const vs=cas.filter(c=>theoCa(hn,c.i).vao);return vs[vs.length-1]||caGio(cfg,gioMay())}
-function batDauCC(loai){CC_LOAI=loai;CC_GPS=layGPS();CC_GPS.catch(()=>{});$('ccFile').value='';$('ccFile').click()}
+let CC_QRMA='';
+function batDauCC(loai){CC_LOAI=loai;CC_QRMA='';CC_ANH='';CC_GPS=layGPS();CC_GPS.catch(()=>{});
+  if(CC.cfg.qr){moQuet(true);return}
+  $('ccFile').value='';$('ccFile').click()}
+/* chấm công bằng QR dán tường: đúng mã + GPS trong vùng mới cho chấm */
+async function quetXongCC(t){if(navigator.vibrate)navigator.vibrate(80);
+  if(t.indexOf('CUONGTU-CC:')!==0){moBao('<b style="color:var(--bad)">❌ Không phải mã chấm công</b><br><br>Quét đúng mã QR chấm công dán ở cửa hàng.');return}
+  CC_QRMA=t;toast('Đang lấy vị trí GPS...',20000);let g;try{g=await CC_GPS}catch(e){$('toast').classList.add('hide');moBao('<b style="color:var(--bad)">❌ Chưa chấm công được</b><br><br>'+esc(e.message));return}
+  const cfg=CC.cfg,co=coViTriCH(),kc=co?kcM(+cfg.lat,+cfg.lng,g.lat,g.lng):null;
+  if(!cfg.ngoaiVung&&(!co||kc>+cfg.banKinh)){$('toast').classList.add('hide');
+    moBao(co?`<b style="color:var(--bad)">❌ Không chấm công được</b><br><br>Bạn đang cách cửa hàng <b>${kc}m</b>, chỉ chấm được trong vòng ${esc(cfg.banKinh)}m. Hãy tới cửa hàng rồi quét lại.<br><span class="mu">GPS sai số ±${g.acc}m. Nếu đang ở cửa hàng mà vẫn báo xa: bật Wi-Fi, ra gần cửa rồi thử lại.</span>`:'<b style="color:var(--bad)">❌ Không chấm công được</b><br><br>Cửa hàng chưa đặt vị trí. Báo Admin vào Cài đặt chấm công đặt vị trí.');return}
+  if(cfg.anh){CC_G=g;$('toast').classList.add('hide');toast('Đã quét mã. Chụp ảnh mặt để xác nhận',4000);$('ccFile').value='';$('ccFile').click();return}
+  $('toast').classList.add('hide');moXacNhanCC(g,'')}
 async function ccChonAnh(inp){const f=inp.files&&inp.files[0];if(!f)return;
   toast('Đang lấy vị trí GPS...',20000);let g;try{g=await CC_GPS}catch(e){toast(e.message,7000);return}
+  const cfg=CC.cfg,co=coViTriCH(),kc=co?kcM(+cfg.lat,+cfg.lng,g.lat,g.lng):null;
+  const ca=caDich(CC_LOAI),tenCa=ca?ca.ten.toLowerCase():'';
+  let anh;try{anh=await dongDau(f,`${CC_LOAI==='vao'?'VÀO':'RA'} CA ${tenCa.toUpperCase()} · ${U.ten}`,`${nhanGio(new Date())} · ${g.lat.toFixed(5)}, ${g.lng.toFixed(5)} ±${g.acc}m${co?' · cách CH '+kc+'m':''}`)}catch(e){baoLoi(e);return}
+  $('toast').classList.add('hide');moXacNhanCC(g,anh)}
+function moXacNhanCC(g,anh){CC_ANH=anh;
   const cfg=CC.cfg,co=coViTriCH(),kc=co?kcM(+cfg.lat,+cfg.lng,g.lat,g.lng):null;CC_TRONG=!co||kc<=+cfg.banKinh;
   const ca=caDich(CC_LOAI),tenCa=ca?ca.ten.toLowerCase():'';
-  try{CC_ANH=await dongDau(f,`${CC_LOAI==='vao'?'VÀO':'RA'} CA ${tenCa.toUpperCase()} · ${U.ten}`,`${nhanGio(new Date())} · ${g.lat.toFixed(5)}, ${g.lng.toFixed(5)} ±${g.acc}m${co?' · cách CH '+kc+'m':''}`)}catch(e){baoLoi(e);return}
-  CC_G=g;$('toast').classList.add('hide');
-  $('ccTieuDe').textContent=(CC_LOAI==='vao'?'Chấm vào ca ':'Chấm ra ca ')+tenCa;$('ccXem').src=CC_ANH;
+  CC_G=g;
+  $('ccTieuDe').textContent=(CC_LOAI==='vao'?'Chấm vào ca ':'Chấm ra ca ')+tenCa;$('ccXem').src=CC_ANH||'';$('ccXem').classList.toggle('hide',!CC_ANH);
   const xau=g.acc>+cfg.saiSoMax,pm=gioMay();let gio='';
   if(ca&&CC_LOAI==='vao'){const l=pm-ca.s;if(l>+cfg.anHan)gio=`<br>⏰ <b style="color:var(--bad)">Vào muộn ${l} phút</b>: phải làm bù tới <b>${hVN(ca.e+l)}</b> (thay vì ${hVN(ca.e)}).`}
   else if(ca){const v=theoCa(CC.homNay,ca.i).vao,E=ca.e+(v&&+v.tre||0);
     if(pm<E)gio=`<br>⚠️ <b style="color:var(--bad)">Chưa đủ giờ</b>: phải làm tới ${hVN(E)}${v&&+v.tre?' (đã cộng bù '+v.tre+' phút)':''}, còn thiếu <b>${E-pm} phút</b>. Chấm ra bây giờ sẽ bị trừ công.`;
     else if(pm-E>=+cfg.tcToiThieu)gio=`<br>💪 Tăng ca tính từ ${hVN(E)}: khoảng <b>${pm-E} phút</b>.`}
-  $('ccTT').innerHTML=(co?(CC_TRONG?`✅ <b>Trong vùng cửa hàng</b> (cách ${kc}m)`:`⚠️ <b style="color:var(--bad)">Ngoài vùng</b>: cách cửa hàng ${kc}m, vùng hợp lệ ${cfg.banKinh}m. Ghi lý do bên dưới.`):'📍 Cửa hàng chưa đặt vị trí, app vẫn ghi GPS.')
+  $('ccTT').innerHTML=(CC_QRMA?'🔳 <b>Đã quét mã QR cửa hàng</b><br>':'')+(co?(CC_TRONG?`✅ <b>Trong vùng cửa hàng</b> (cách ${kc}m)`:`⚠️ <b style="color:var(--bad)">Ngoài vùng</b>: cách cửa hàng ${kc}m, vùng hợp lệ ${cfg.banKinh}m. Ghi lý do bên dưới.`):'📍 Cửa hàng chưa đặt vị trí, app vẫn ghi GPS.')
     +gio+`<br><span class="${xau?'':'mu'}" style="${xau?'color:var(--bad)':''}">GPS sai số ±${g.acc}m${xau?` (vượt mức cho phép ${cfg.saiSoMax}m, ra chỗ thoáng rồi chấm lại)`:''}</span><br><span class="mu">Giờ chấm lấy theo máy chủ lúc bấm nút.</span>`;
   $('ccGhiNhan').textContent=CC_TRONG?'Ghi chú (không bắt buộc)':'Lý do chấm ngoài vùng (bắt buộc)';$('ccGhi').value='';
   $('ccGui').textContent=CC_LOAI==='vao'?'Chấm vào':'Chấm ra';$('dlgCC').showModal()}
 function moBao(h){$('baoND').innerHTML=h;$('dlgBao').showModal()}
 async function guiCC(){if(!CC_TRONG&&!$('ccGhi').value.trim()){toast('Ghi lý do chấm ngoài vùng');$('ccGhi').focus();return}
   const b=$('ccGui');b.disabled=true;
-  try{toast('Đang chấm công...',30000);const r=await goi('chamCong',TOKEN,{loai:CC_LOAI,lat:CC_G.lat,lng:CC_G.lng,acc:CC_G.acc,anh:CC_ANH,ghiChu:$('ccGhi').value.trim()});
-    CC.homNay=r.homNay;CC_ANHC[r.ban.id]=CC_ANH;luuCache();$('dlgCC').close();const ok=`✅ Đã chấm ${CC_LOAI==='vao'?'vào':'ra'} lúc ${r.ban.luc.slice(11,16)}`;
+  try{toast('Đang chấm công...',30000);const r=await goi('chamCong',TOKEN,{loai:CC_LOAI,lat:CC_G.lat,lng:CC_G.lng,acc:CC_G.acc,anh:CC_ANH,qr:CC_QRMA,ghiChu:$('ccGhi').value.trim()});
+    CC.homNay=r.homNay;if(CC_ANH)CC_ANHC[r.ban.id]=CC_ANH;luuCache();$('dlgCC').close();const ok=`✅ Đã chấm ${CC_LOAI==='vao'?'vào':'ra'} lúc ${r.ban.luc.slice(11,16)}`;
     if(r.bao){$('toast').classList.add('hide');moBao(`<b>${ok}</b><br><br>${esc(r.bao)}`)}else toast(ok);CCB=null;veCC()}
   catch(e){baoLoi(e)}finally{b.disabled=false}}
 function oCC(nhan,o){if(!o)return`<div class="ccO"><span class="mu">${nhan}</span><b>--:--</b><small class="mu">chưa chấm</small></div>`;
   return`<div class="ccO" onclick="xemAnhCC('${esc(o.id)}')"><span class="mu">${nhan}</span><b>${esc(o.luc.slice(11,16))}</b><small>${nhanVung(o)}${+o.tre?' · <span style="color:var(--bad)">muộn '+o.tre+'p</span>':''}${+o.som?' · <span style="color:var(--warn)">thiếu '+o.som+'p</span>':''}${+o.tc?' · <span style="color:var(--ok)">tăng ca '+o.tc+'p</span>':''}</small></div>`}
-function nhanVung(o){if(o.nguon&&o.nguon!=='App')return'✏️ '+esc(o.nguon);return o.trongVung==='1'?(o.kc!==''?'✅ '+o.kc+'m':'📍 có GPS'):'<span style="color:var(--bad)">⚠️ ngoài vùng '+esc(o.kc)+'m</span>'}
+function nhanVung(o){if(o.nguon&&o.nguon!=='App'&&o.nguon!=='QR')return'✏️ '+esc(o.nguon);return o.trongVung==='1'?(o.kc!==''?(o.nguon==='QR'?'🔳 ':'✅ ')+o.kc+'m':'📍 có GPS'):'<span style="color:var(--bad)">⚠️ ngoài vùng '+esc(o.kc)+'m</span>'}
 function veCC(){if(!CC){$('ccND').innerHTML='<div class="empty">Đang tải...</div>';goi('bangCong',TOKEN,CC_THANG).then(r=>{CCB=r;CC={cfg:r.cfg,ngay:r.ngay,homNay:r.homNay};veCC()}).catch(baoLoi);return}
   const cfg=CC.cfg,hn=CC.homNay||[],cas=dsCaC(cfg),ht=caGio(cfg,gioMay());
   const thang=CC_THANG||CC.ngay.slice(0,7);
@@ -1073,9 +1097,9 @@ function veCC(){if(!CC){$('ccND').innerHTML='<div class="empty">Đang tải...</
   cas.forEach(c=>{const t=theoCa(hn,c.i),bu=t.vao&&+t.vao.tre?+t.vao.tre:0;
     h+=`<div class="mu" style="margin-top:8px">Ca ${esc(c.ten.toLowerCase())} ${hVN(c.s)} - ${hVN(c.e)}${bu?` · <b style="color:var(--bad)">làm bù đến ${hVN(c.e+bu)}</b>`:''}</div><div class="ccDong">${oCC('Vào',t.vao)}${oCC('Ra',t.ra)}</div>`});
   const vs=cas.filter(c=>theoCa(hn,c.i).vao),cuoi=vs[vs.length-1],tHT=ht?theoCa(hn,ht.i):{};
-  const bVao=lop=>`<button class="btnTo${lop}" id="ccVaoBtn" onclick="batDauCC('vao')">📸 Chấm vào ca ${esc(ht.ten.toLowerCase())}</button>`;
-  if(ht&&!tHT.vao){if(cuoi&&!theoCa(hn,cuoi.i).ra)h+=`<button class="btnTo" id="ccRaBtn" onclick="batDauCC('ra')">📸 Chấm ra ca ${esc(cuoi.ten.toLowerCase())}</button>`+bVao(' ghost');else h+=bVao('')}
-  else if(ht){const r=tHT.ra;h+=`<button class="btnTo${r?' ghost':''}" id="ccRaBtn" onclick="batDauCC('ra')">📸 ${r?'Chấm ra lại (lấy giờ mới nhất)':'Chấm ra ca '+esc(ht.ten.toLowerCase())}</button>`}
+  const bVao=lop=>`<button class="btnTo${lop}" id="ccVaoBtn" onclick="batDauCC('vao')">${cfg.qr?'🔳':'📸'} Chấm vào ca ${esc(ht.ten.toLowerCase())}</button>`;
+  if(ht&&!tHT.vao){if(cuoi&&!theoCa(hn,cuoi.i).ra)h+=`<button class="btnTo" id="ccRaBtn" onclick="batDauCC('ra')">${cfg.qr?'🔳':'📸'} Chấm ra ca ${esc(cuoi.ten.toLowerCase())}</button>`+bVao(' ghost');else h+=bVao('')}
+  else if(ht){const r=tHT.ra;h+=`<button class="btnTo${r?' ghost':''}" id="ccRaBtn" onclick="batDauCC('ra')">${cfg.qr?'🔳':'📸'} ${r?'Chấm ra lại (lấy giờ mới nhất)':'Chấm ra ca '+esc(ht.ten.toLowerCase())}</button>`}
   const npHN=(CCB&&CCB.nghi||[]).filter(o=>o.tenDN===U.tenDN&&o.ngay===CC.ngay);
   if(npHN.length)h+=`<div style="margin-top:8px;color:var(--info)">🏖 Hôm nay đã báo nghỉ ${npHN.map(o=>esc(tenCaNP(o.ca))).join(', ')}</div>`;
   h+=`<button class="ghost" id="npBtn" style="width:100%;margin-top:8px" onclick="moNghi('')">🏖 Báo nghỉ</button>`;
@@ -1194,20 +1218,35 @@ async function xuatCC(){if(!CCB)return;const m=tongCong(CCB.ds,CCB.cfg,CCB.ngay)
   try{toast('Đang xuất bảng công...',30000);const r=await goi('xuatBangCong',TOKEN,CCB.thang,rows);$('toast').classList.add('hide');
     moBao(`<b>✅ Đã xuất bảng công tháng ${esc(CCB.thang.slice(5))}/${esc(CCB.thang.slice(0,4))}</b><br><br>${r.xlsx?`<a href="${esc(r.xlsx)}" target="_blank" rel="noopener">📥 Tải file Excel (.xlsx)</a><br><br>`:''}<a href="${esc(r.url)}" target="_blank" rel="noopener">📄 Mở trên Google Sheet</a>`)}
   catch(e){baoLoi(e)}finally{if(b)b.disabled=false}}
-async function xemAnhCC(id){try{if(!CC_ANHC[id]){toast('Đang tải ảnh...',20000);CC_ANHC[id]=await goi('layAnhCC',TOKEN,id);$('toast').classList.add('hide')}
+async function xemAnhCC(id){const o=[...((CC&&CC.homNay)||[]),...((CCB&&CCB.ds)||[])].find(x=>x.id===id);if(o&&!o.anh&&!CC_ANHC[id]){toast(o.nguon==='QR'?'Lượt này chấm bằng QR, không có ảnh':'Lượt này không có ảnh');return}try{if(!CC_ANHC[id]){toast('Đang tải ảnh...',20000);CC_ANHC[id]=await goi('layAnhCC',TOKEN,id);$('toast').classList.add('hide')}
   $('xemAnhImg').src=CC_ANHC[id];$('xemAnh').showModal()}catch(e){baoLoi(e)}}
 function moCfgCC(){const c=CC.cfg;$('cfLat').value=c.lat;$('cfLng').value=c.lng;$('cfBK').value=c.banKinh;$('cfSS').value=c.saiSoMax;
   $('cfCa').innerHTML=[0,1,2].map(i=>{const x=(c.ca||[])[i]||{};return`<div class="row" style="margin-bottom:4px"><input id="cfCaT${i}" placeholder="${['Sáng','Chiều','Tối'][i]}" value="${esc(x.ten||'')}" style="width:30%"><input id="cfCaV${i}" type="time" value="${esc(x.vao||'')}"><input id="cfCaR${i}" type="time" value="${esc(x.ra||'')}"></div>`}).join('');
   $('cfAH').value=c.anHan;$('cfTC').value=c.tcToiThieu;$('cfThieu').value=String(c.thieuRa).replace('.',',');$('cfNV').value=c.nhacVao;$('cfNhac').value=c.nhacRa;
   $('cfSNN').value=String(c.soNgayNghi).replace('.',',');$('cfTV').value=String(c.truVang).replace('.',',');
   const bb=(CCB&&CCB.batBuoc)||[];$('cfDS').innerHTML=((CCB&&CCB.nv)||NV).map(n=>`<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" value="${esc(n.tenDN)}" ${bb.indexOf(n.tenDN)>=0?'checked':''} style="width:auto">${esc(n.ten)}</label>`).join('');
+  $('cfQR').checked=!!+c.qr;$('cfNgoai').checked=!!+c.ngoaiVung;$('cfAnh').checked=!!+c.anh;$('cfQRAnh').innerHTML='';
   $('cfViTriTT').textContent=c.lat!==''?'':'Chưa đặt vị trí cửa hàng.';$('dlgCCCfg').showModal()}
+let QRCC_URL='';
+async function hienQRCC(doi){if(doi&&!confirm('Đổi mã mới thì tờ QR đang dán sẽ không dùng được nữa, phải in và dán tờ mới. Đổi?'))return;
+  try{toast('Đang tạo mã...',20000);const [ma]=await Promise.all([goi('layMaQR',TOKEN,!!doi),napZXing()]);
+    const h=new Map();h.set(ZXing.EncodeHintType.ERROR_CORRECTION,'M');h.set(ZXing.EncodeHintType.MARGIN,0);
+    const b=new ZXing.QRCodeWriter().encode(ma,ZXing.BarcodeFormat.QR_CODE,0,0,h),n=b.getWidth(),k=Math.max(8,Math.floor(640/n)),q=k*4,W=n*k+2*q;
+    const c=document.createElement('canvas');c.width=W;c.height=W+150;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#000';
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(b.get(x,y))g.fillRect(q+x*k,q+y*k,k,k);
+    g.textAlign='center';g.font='bold 44px sans-serif';g.fillText('QUÉT ĐỂ CHẤM CÔNG',W/2,W+50);g.font='30px sans-serif';g.fillText('Mở app Phiếu SC > Chấm công > Chấm vào/ra',W/2,W+105);
+    QRCC_URL=c.toDataURL('image/png');$('cfQRAnh').innerHTML=`<img src="${QRCC_URL}" style="width:70%;max-width:260px;border:1px solid #ddd;border-radius:8px">`;
+    toast(doi?'Đã đổi mã mới, nhớ in và dán lại':'Mã QR chấm công')}catch(e){baoLoi(e)}}
+async function taiQRCC(){if(!QRCC_URL)await hienQRCC(false);if(!QRCC_URL)return;
+  try{const bl=await (await fetch(QRCC_URL)).blob(),f=new File([bl],'QR-cham-cong-Cuong-Tu.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'QR chấm công'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=QRCC_URL;a.download='QR-cham-cong-Cuong-Tu.png';document.body.appendChild(a);a.click();a.remove()}
 async function layViTriCH(){$('cfViTriTT').textContent='Đang lấy vị trí...';
   try{const g=await layGPS();$('cfLat').value=g.lat.toFixed(6);$('cfLng').value=g.lng.toFixed(6);$('cfViTriTT').textContent=`Đã lấy, sai số ±${g.acc}m${g.acc>50?'. Sai số hơi lớn, ra giữa cửa hàng lấy lại cho chuẩn.':''}`}catch(e){$('cfViTriTT').textContent=e.message}}
 async function luuCfgCC(){try{CC.cfg=await goi('luuCauHinhCC',TOKEN,{lat:$('cfLat').value.trim(),lng:$('cfLng').value.trim(),banKinh:$('cfBK').value,saiSoMax:$('cfSS').value,
     ca:[0,1,2].map(i=>({ten:$('cfCaT'+i).value.trim(),vao:$('cfCaV'+i).value,ra:$('cfCaR'+i).value})).filter(x=>x.vao&&x.ra),
     anHan:$('cfAH').value,tcToiThieu:$('cfTC').value,thieuRa:$('cfThieu').value,nhacVao:$('cfNV').value,nhacRa:$('cfNhac').value,
-    soNgayNghi:$('cfSNN').value,truVang:$('cfTV').value,dsCC:[...document.querySelectorAll('#cfDS input:checked')].map(x=>x.value)});
+    soNgayNghi:$('cfSNN').value,truVang:$('cfTV').value,qr:$('cfQR').checked?1:0,ngoaiVung:$('cfNgoai').checked?1:0,anh:$('cfAnh').checked?1:0,dsCC:[...document.querySelectorAll('#cfDS input:checked')].map(x=>x.value)});
   $('dlgCCCfg').close();toast('Đã lưu cài đặt chấm công');CCB=null;veCC()}catch(e){baoLoi(e)}}
 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&TOKEN&&U&&!$('scApp').classList.contains('hide')){taiLaiDs();taiLaiViec()}});
