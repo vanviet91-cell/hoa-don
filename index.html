@@ -92,7 +92,6 @@ textarea.ten{resize:none;overflow:hidden;min-height:40px}
    <button class="btn pri" id="btnSave">Lưu ảnh</button>
    <button class="btn pri" id="btnShare">Gửi / chia sẻ ảnh</button>
    <button class="btn pri" id="btnPrint">🖨 In hoá đơn</button>
-   <button class="btn pri" id="btnSync">☁ Lưu lên Sheet</button>
    <button class="btn sec" id="btnNew">Hoá đơn mới</button>
   </div>
    <div id="syncSt"></div>
@@ -200,7 +199,7 @@ function update(){const t=calc();document.querySelectorAll("#items .item").forEa
  $("totals").innerHTML=`<div><span>Tổng tiền hàng</span><b>${fmt(t.tong)}</b></div><div><span>Chiết khấu</span><b>${fmt(t.ck)}</b></div>
  <div><span>Tổng cộng</span><b>${fmt(t.tc)}</b></div><div><span>Đã thanh toán</span><b>${fmt(t.da)}</b></div>
  <div class="big"><span>Cần thanh toán</span><span>${fmt(t.con)}</span></div>`;
- saveDraft();draw(t);showSync()}
+ saveDraft();draw(t);showSync();hen()}
 
 // ---------- quét IMEI ----------
 let qr=null,onCode=null;
@@ -333,7 +332,7 @@ function showSync(m,c){const e=$("syncSt");if(!e)return;if(m){e.textContent=m;e.
  if(!coNoiDung()){e.textContent="";return}
  const q=JSON.parse(localStorage.getItem("hd_queue")||"{}");
  if(q[curMa]){e.textContent="Chưa lưu được lên Sheet (mất mạng?), app sẽ tự gửi lại.";e.className="warn";return}
- if(dirty()){e.textContent="Hoá đơn có thay đổi chưa lưu lên Sheet. Bấm Lưu ảnh / Gửi / In hoặc ☁ Lưu lên Sheet.";e.className="warn"}
+ if(dirty()){e.textContent="Đang chờ tự lưu lên Google Sheet...";e.className=""}
  else{e.textContent="✓ Đã lưu lên Google Sheet";e.className="ok"}}
 async function syncSave(im){if(!hdKey){if(!im)alert("Chưa có mã đồng bộ. Mở link cài app có mã, hoặc nhập mã trong Cài đặt.");return}
  if(!coNoiDung()){if(!im)toast("Hoá đơn còn trống");return}
@@ -341,19 +340,24 @@ async function syncSave(im){if(!hdKey){if(!im)alert("Chưa có mã đồng bộ.
  dangLuu=true;showSync("Đang lưu lên Google Sheet...");
  try{const r=await api("hdLuu",p);
   if(r.trung){dangLuu=false;showSync();
+   if(im){$("soHD").value=r.soTiep;localStorage.setItem("hd_last",Math.max(r.soTiep,Number(localStorage.getItem("hd_last")||0)));update();
+    toast("Số "+r.so+" đã dùng cho khách khác, đã đổi sang số "+r.soTiep);return syncSave(true)}
    if(confirm("Số hoá đơn "+r.so+" đã dùng cho khách "+(r.khach||"?")+" ngày "+r.ngay+".\nĐổi hoá đơn này sang số "+r.soTiep+" rồi lưu?\n(Nếu đã gửi ảnh cho khách với số cũ thì nhớ gửi lại ảnh mới.)")){
     $("soHD").value=r.soTiep;localStorage.setItem("hd_last",Math.max(r.soTiep,Number(localStorage.getItem("hd_last")||0)));update();return syncSave(false)}
    return}
-  lastSaved=js;localStorage.setItem("hd_saved",JSON.stringify({ma:curMa,js}));boHangCho(curMa);toast("Đã lưu hoá đơn "+r.so+" lên Sheet")}
+  lastSaved=js;localStorage.setItem("hd_saved",JSON.stringify({ma:curMa,js}));boHangCho(curMa);if(!im)toast("Đã lưu hoá đơn "+r.so+" lên Sheet")}
  catch(e){if(/mã đồng bộ/i.test(e.message)){alert(e.message)}else{const q=JSON.parse(localStorage.getItem("hd_queue")||"{}");q[curMa]=p;localStorage.setItem("hd_queue",JSON.stringify(q))}}
- finally{dangLuu=false;showSync()}}
+ finally{dangLuu=false;showSync();if(dirty())hen()}}
 function boHangCho(ma){const q=JSON.parse(localStorage.getItem("hd_queue")||"{}");if(q[ma]){delete q[ma];localStorage.setItem("hd_queue",JSON.stringify(q))}}
 async function guiHangCho(){if(!hdKey)return;const q=JSON.parse(localStorage.getItem("hd_queue")||"{}");
  for(const ma in q){try{const r=await api("hdLuu",q[ma]);if(r.trung)toast("Hoá đơn số "+r.so+" bị trùng số, chưa lưu được. Mở lại để đổi số.");else{boHangCho(ma);if(ma===curMa){lastSaved=JSON.stringify(q[ma])}}}catch(e){break}}showSync()}
 addEventListener("online",guiHangCho);
 async function layaSoTiep(){if(!hdKey)return;try{const r=await api("hdSoTiep");const cur=Number($("soHD").value)||0;
  if(r.so>cur&&!coNoiDung()){$("soHD").value=r.so;localStorage.setItem("hd_last",r.so-1);update()}}catch(e){}}
-$("btnSync").onclick=()=>syncSave(false);
+// tự lưu: 3 giây sau lần sửa cuối, và ngay khi rời app / chuyển app khác
+let henLuu=null;
+function hen(){clearTimeout(henLuu);if(hdKey&&coNoiDung())henLuu=setTimeout(()=>syncSave(true),3000)}
+addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&dirty()){clearTimeout(henLuu);syncSave(true)}});
 // tra cứu
 const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 $("btnTra").onclick=()=>{if(!hdKey){alert("Chưa có mã đồng bộ nên chưa tra cứu được. Mở link cài app có mã, hoặc nhập mã trong Cài đặt.");return}$("dlgTra").showModal();if(!$("traDs").innerHTML)traTim()};
@@ -372,7 +376,7 @@ async function moLai(so){if(dirty()&&!confirm("Hoá đơn đang viết CHƯA lư
  try{const d=await api("hdLay",so);["soHD","ngay","khTen","khSdt","khDc","daTT","ghiChu"].forEach(k=>$(k).value=d[k]||"");
   items=(d.items||[]).map(it=>({ten:it.ten||"",sl:it.sl||1,giaS:it.giaS||(it.gia?fmt(it.gia):""),ck:it.ck||(it.ckv?String(it.ckv):""),imei:it.imei||""}));if(!items.length)items=[blank()];
   curMa=d.ma||uid();renderItems();update();lastSaved=JSON.stringify(payload());localStorage.setItem("hd_saved",JSON.stringify({ma:curMa,js:lastSaved}));showSync();
-  $("dlgTra").close();toast("Đã mở hoá đơn "+so+". Sửa xong bấm ☁ Lưu lên Sheet để ghi đè.");scrollTo(0,0)}
+  $("dlgTra").close();toast("Đã mở hoá đơn "+so+". Sửa gì app tự lưu đè lên bản cũ.");scrollTo(0,0)}
  catch(e){$("traMsg").textContent="Lỗi: "+e.message}}
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 (async()=>{await loadImg("logo",store.logo);await loadImg("qr",store.qr);
