@@ -458,7 +458,7 @@ img.xemPhieu{display:block;width:100%;border:1px solid var(--bd);border-radius:8
   <h3 style="margin-top:0" id="xmTieuDe">Xin tới muộn</h3>
   <div class="f"><span id="xmNhan">Xin tới muộn bao nhiêu phút?</span><div class="chips" id="xmNhanh" style="margin-bottom:8px"></div><input id="xmPhut" type="number" inputmode="numeric" min="1" step="1" placeholder="Nhập số phút" oninput="tinhMuon()"><div id="xmTinh" style="margin-top:6px"></div></div>
   <div class="f"><span>Lý do (bắt buộc)</span><input id="xmLy" maxlength="200" placeholder="Vd: xe hỏng, đưa con đi học"></div>
-  <div class="mu" style="margin-bottom:10px">Quản lý duyệt mới được tính là xin muộn. Tới cửa hàng vẫn phải chấm công để tính giờ làm, số phút muộn vẫn làm bù.</div>
+  <div class="mu" style="margin-bottom:10px"><span id="xmDuyet"></span>Tới cửa hàng vẫn phải chấm công để tính giờ làm, số phút muộn vẫn làm bù.</div>
   <div class="row"><button class="ghost sp" type="button" onclick="$('dlgMuon').close()">Huỷ</button><button class="sp" type="button" id="xmGui" onclick="guiMuon()">Gửi quản lý duyệt</button></div>
 </form></dialog>
 <dialog id="dlgDuyet"><form method="dialog" onsubmit="return false">
@@ -1145,8 +1145,8 @@ function phutDon(m,c){return +m.phut||pVN(m.gio)-c.s}
 function choDon(m){return!!m&&ttDon(m)==='Chờ duyệt'}
 function mauDon(m){return{'Chờ duyệt':'warn','Đã duyệt':'ok'}[ttDon(m)]||'bad'}
 function dongDon(m,c){return`🕒 Xin muộn ${phutDon(m,c)} phút (tới ${esc(m.gio)}): ${esc(m.lyDo)} · <b style="color:var(--${mauDon(m)})">${esc(ttDon(m).toLowerCase())}${m.nguoiDuyet?' ('+esc(m.nguoiDuyet)+')':''}</b>`}
-/* đơn hôm nay đang chờ người này duyệt; quản lý không tự duyệt đơn của mình */
-function dsChoDuyet(){if(!U||!laQL()||!CCN||CCN.ngay!==homNayMay())return[];return(CCN.muon||[]).filter(o=>o.ngay===CCN.ngay&&choDon(o)&&(o.tenDN!==U.tenDN||laAdmin()))}
+/* đơn hôm nay đang chờ quản lý duyệt */
+function dsChoDuyet(){if(!U||!laQL()||!CCN||CCN.ngay!==homNayMay())return[];return(CCN.muon||[]).filter(o=>o.ngay===CCN.ngay&&choDon(o))}
 function theDon(o){const c=dsCaC(CCN.cfg)[+o.ca],n=(CCN.nv||[]).find(x=>x.tenDN===o.tenDN),ten=n?n.ten:o.ten;if(!c)return'';
   return`<div class="donM"><div class="row" style="gap:10px">${avt(o.tenDN,ten,38)}<div class="sp"><b>${esc(ten)}</b><div>Xin tới muộn <b>${phutDon(o,c)} phút</b>, ca ${esc(c.ten.toLowerCase())}, tới lúc <b>${esc(o.gio)}</b></div></div></div><div style="margin-top:6px">Lý do: ${esc(o.lyDo)}</div><div class="nut2"><button type="button" class="ghost" data-id="${esc(o.id)}" onclick="duyetDon(this,false)">Không duyệt</button><button type="button" data-id="${esc(o.id)}" onclick="duyetDon(this,true)">✅ Duyệt</button></div></div>`}
 function veChoDuyet(){const e=$('ccDuyet');if(!e)return;const ds=dsChoDuyet();e.innerHTML=ds.length?`<div class="card"><h3 style="margin:0">Xin tới muộn chờ duyệt (${ds.length})</h3>${ds.map(theDon).join('')}</div>`:''}
@@ -1189,7 +1189,7 @@ function moMuon(i){const c=dsCaC(CC.cfg)[i];if(!c)return;XM_CA=c.i;$('xmTieuDe')
   $('xmNhan').textContent=`Xin tới muộn bao nhiêu phút? (tính từ giờ vào ca ${hVN(c.s)})`;
   const g=[15,30,45,60,90,120].filter(p=>c.s+p>gioMay()&&c.s+p<c.e);
   $('xmNhanh').innerHTML=g.map(p=>`<button type="button" class="chip" data-p="${p}" onclick="$('xmPhut').value=this.dataset.p;tinhMuon()">${p} phút</button>`).join('');
-  $('xmPhut').value='';$('xmLy').value='';tinhMuon();$('dlgMuon').showModal()}
+  $('xmDuyet').textContent=laQL()?'':'Quản lý duyệt mới được tính là xin muộn. ';$('xmGui').textContent=laQL()?'Gửi':'Gửi quản lý duyệt';$('xmPhut').value='';$('xmLy').value='';tinhMuon();$('dlgMuon').showModal()}
 /* trả lỗi (chuỗi) hoặc '' nếu số phút hợp lệ, đồng thời hiện giờ sẽ tới */
 function tinhMuon(){const c=dsCaC(CC.cfg)[XM_CA],v=$('xmPhut').value.trim(),p=+v,da=gioMay()-c.s;let l='';
   if(!v)l='Nhập số phút xin tới muộn';else if(!(Number.isInteger(p)&&p>0))l='Số phút phải là số nguyên lớn hơn 0';else if(p<=da)l=`Bây giờ đã muộn ${da} phút, nhập số lớn hơn`;else if(c.s+p>=c.e)l='Quá giờ hết ca, nghỉ cả ca thì chọn Xin nghỉ';
@@ -1197,7 +1197,7 @@ function tinhMuon(){const c=dsCaC(CC.cfg)[XM_CA],v=$('xmPhut').value.trim(),p=+v
   $('xmNhanh').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.p===v));return l}
 async function guiMuon(){const l=tinhMuon();if(l){toast(l);$('xmPhut').focus();return}if(!$('xmLy').value.trim()){toast('Ghi lý do tới muộn');$('xmLy').focus();return}
   const b=$('xmGui');b.disabled=true;
-  try{const o=await goi('xinToiMuon',TOKEN,{ca:XM_CA,phut:+$('xmPhut').value,lyDo:$('xmLy').value.trim()});$('dlgMuon').close();toast('Đã gửi đơn xin muộn '+o.phut+' phút, chờ quản lý duyệt',4000);await taiCCN()}catch(e){baoLoi(e)}finally{b.disabled=false}}
+  try{const o=await goi('xinToiMuon',TOKEN,{ca:XM_CA,phut:+$('xmPhut').value,lyDo:$('xmLy').value.trim()});$('dlgMuon').close();toast(choDon(o)?'Đã gửi đơn xin muộn '+o.phut+' phút, chờ quản lý duyệt':'✅ Đã ghi xin muộn '+o.phut+' phút, tới lúc '+o.gio,4000);await taiCCN()}catch(e){baoLoi(e)}finally{b.disabled=false}}
 /* mở từ thông báo chấm công: ?cc=ngày_ca&lam=cham|nghi|muon|xin */
 async function moTuNhacCC(cc,lam){moTab('cc');if(!await taiCCN()){toast('Chưa tải được dữ liệu chấm công, kiểm tra mạng rồi thử lại',4000);return}
   if(cc.slice(0,3)==='dm_'){const o=(CCN.muon||[]).find(x=>x.id===cc.slice(3));if(!o){toast('Đơn này của ngày cũ');return}
