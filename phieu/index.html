@@ -386,9 +386,9 @@ img.xemPhieu{display:block;width:100%;border:1px solid var(--bd);border-radius:8
   <div class="f"><span id="ccGhiNhan">Ghi chú (không bắt buộc)</span><input id="ccGhi" maxlength="300" placeholder="Vd: đi thẳng tới nhà khách ở Văn Giang"></div>
   <div class="row"><button class="ghost sp" type="button" onclick="$('dlgCC').close()">Huỷ</button><button class="sp" type="button" id="ccGui" onclick="guiCC()">Chấm công</button></div>
 </form></dialog>
-<dialog id="dlgCCNV"><form method="dialog" onsubmit="return false">
+<dialog id="dlgCCNV" onclose="boTichBC()"><form method="dialog" onsubmit="return false">
   <div id="ccNVND"></div>
-  <button class="ghost" type="button" style="width:100%;margin-top:10px" onclick="$('dlgCCNV').close()">Đóng</button>
+  <button class="ghost" type="button" style="width:100%;margin-top:10px" onclick="$('dlgCCNV').close();boTichBC()">Đóng</button>
 </form></dialog>
 <dialog id="dlgCCCfg"><form method="dialog" onsubmit="return false">
   <h3 style="margin-top:0">Cài đặt chấm công</h3>
@@ -1090,10 +1090,23 @@ async function guiCC(){if(!CC_TRONG&&!$('ccGhi').value.trim()){toast('Ghi lý do
 function oCC(nhan,o){if(!o)return`<div class="ccO"><span class="mu">${nhan}</span><b>--:--</b><small class="mu">chưa chấm</small></div>`;
   return`<div class="ccO" onclick="xemAnhCC('${esc(o.id)}')"><span class="mu">${nhan}</span><b>${esc(o.luc.slice(11,16))}</b><small>${nhanVung(o)}${+o.tre?' · <span style="color:var(--bad)">muộn '+o.tre+'p</span>':''}${+o.som?' · <span style="color:var(--warn)">thiếu '+o.som+'p</span>':''}${+o.tc?' · <span style="color:var(--ok)">tăng ca '+o.tc+'p</span>':''}</small></div>`}
 function nhanVung(o){if(o.nguon&&o.nguon!=='App'&&o.nguon!=='QR')return'✏️ '+esc(o.nguon);return o.trongVung==='1'?(o.kc!==''?(o.nguon==='QR'?'🔳 ':'✅ ')+o.kc+'m':'📍 có GPS'):'<span style="color:var(--bad)">⚠️ ngoài vùng '+esc(o.kc)+'m</span>'}
+let CC_BC_DATE='';function doiNgayBaoCao(d){if(!d){$('ccNgayBC').value=CC_BC_DATE||CC.ngay;return}CC_BC_DATE=d;if(!CCB||CCB.thang!==d.slice(0,7)){CC_THANG=d.slice(0,7);$('ccBaoCaoNgay').innerHTML='<div class="mu">Đang tải...</div>';taiBangCong()}else veBaoCaoNgay()}
+function veBaoCaoNgay(){const e=$('ccBaoCaoNgay');if(!e||!CCB)return;const d=$('ccNgayBC')?.value||CC_BC_DATE||CC.ngay,cas=dsCaC(CCB.cfg),ds=CCB.ds.filter(o=>o.ngay===d),nghi=(CCB.nghi||[]).filter(o=>o.ngay===d),bat=new Set(CCB.batBuoc||[]);
+  const da=new Set(ds.map(o=>o.tenDN)),coNghi=new Set(nghi.map(o=>o.tenDN)),nv=(CCB.nv||[]).filter(n=>bat.has(n.tenDN)||da.has(n.tenDN)||coNghi.has(n.tenDN));let h=`<div class="mu" style="margin:4px 0 8px">Ngày ${ngayVN(d)} · Đã chấm ${nv.filter(n=>da.has(n.tenDN)).length}/${nv.length} người · Bấm tích vào một người để xem chi tiết</div>`;
+  h+=nv.map(n=>{const xs=ds.filter(o=>o.tenDN===n.tenDN),np=nghi.filter(o=>o.tenDN===n.tenDN),label=xs.length?'Đã chấm':np.length?'Đã báo nghỉ':'Chưa chấm',tg=(l,f)=>xs.filter(o=>o.loai===l).reduce((t,o)=>t+(+o[f]||0),0),tre=tg('Vào','tre'),som=tg('Ra','som');return`<label class="ccNV" style="cursor:pointer"><input type="checkbox" class="ccBCChon" value="${esc(n.tenDN)}" onchange="chonBaoCaoNgay(this)" style="width:18px;height:18px;flex:none"><span class="sp"><b>${esc(n.ten)}</b><div class="mu" style="font-size:13px">${label}${tre?' · <span style="color:var(--bad)">muộn '+tre+'p</span>':''}${som?' · <span style="color:var(--warn)">thiếu '+som+'p</span>':''}${np.length?' · '+np.map(x=>esc(tenCaNP(x.ca))).join(', '):''}</div></span><span class="mu">${cas.map(c=>{const z=theoCa(xs,c.i);return`Ca ${esc(c.ten.toLowerCase())}: ${z.vao?esc(z.vao.luc.slice(11,16)):'--:--'} / ${z.ra?esc(z.ra.luc.slice(11,16)):'--:--'}`}).join('<br>')}</span></label>`}).join('');
+  if(!nv.length)h+='<div class="mu">Chưa có nhân viên phải chấm công.</div>';e.innerHTML=h}
+function chonBaoCaoNgay(el){document.querySelectorAll('.ccBCChon').forEach(x=>{if(x!==el)x.checked=false});if(!el.checked)return;
+  moBaoCaoNgay()}
+function boTichBC(){document.querySelectorAll('.ccBCChon').forEach(x=>x.checked=false)}
+function moBaoCaoNgay(){const k=document.querySelector('.ccBCChon:checked')?.value;if(!k)return;CCNV_K='';const d=$('ccNgayBC').value,n=(CCB.nv||[]).find(x=>x.tenDN===k),ten=n?n.ten:k,cas=dsCaC(CCB.cfg),xs=CCB.ds.filter(o=>o.tenDN===k&&o.ngay===d),np=(CCB.nghi||[]).filter(o=>o.tenDN===k&&o.ngay===d);let h=`<div class="row" style="gap:10px;margin-bottom:8px">${avt(k,ten,48)}<div class="sp"><h3 style="margin:0">${esc(ten)}</h3><div class="mu">Báo cáo ngày ${ngayVN(d)}</div></div></div>`;
+  cas.forEach(c=>{const z=theoCa(xs,c.i),v=z.vao,r=z.ra;h+=`<div class="card" style="margin:0 0 8px"><b>Ca ${esc(c.ten.toLowerCase())} (${hVN(c.s)} - ${hVN(c.e)})</b><div class="ccDong">${oCC('Vào',v)}${oCC('Ra',r)}</div>${v&&+v.tre?`<div>Vào muộn ${v.tre} phút</div>`:''}${r&&+r.som?`<div>Thiếu ${r.som} phút</div>`:''}${r&&+r.tc?`<div>Tăng ca ${gioPhut(+r.tc)}</div>`:''}${[v,r].filter(o=>o&&o.ghiChu).map(o=>`<div class="mu">📝 ${esc(o.ghiChu)}</div>`).join('')}</div>`});
+  if(np.length)h+=`<div class="bang"><span>🏖 Nghỉ</span><b>${np.map(x=>esc(tenCaNP(x.ca))+' · '+esc(x.lyDo||'')).join('<br>')}</b></div>`;
+  h+=`<button class="ghost" style="width:100%" data-k="${esc(k)}" onclick="moCCNV(this.dataset.k)">📅 Xem cả tháng, sửa giờ</button>`;$('ccNVND').innerHTML=h;if(!$('dlgCCNV').open)$('dlgCCNV').showModal()}
 function veCC(){if(!CC){$('ccND').innerHTML='<div class="empty">Đang tải...</div>';goi('bangCong',TOKEN,CC_THANG).then(r=>{CCB=r;CC={cfg:r.cfg,ngay:r.ngay,homNay:r.homNay};veCC()}).catch(baoLoi);return}
   const cfg=CC.cfg,hn=CC.homNay||[],cas=dsCaC(cfg),ht=caGio(cfg,gioMay());
   const thang=CC_THANG||CC.ngay.slice(0,7);
-  let h=`<div class="card"><h3 style="margin:0 0 4px">Hôm nay ${ngayVN(CC.ngay)}</h3>`;
+  if(CC_BC_DATE.slice(0,7)!==thang)CC_BC_DATE=thang===CC.ngay.slice(0,7)?CC.ngay:ngayCong(ngayCong(thang+'-01',40).slice(0,7)+'-01',-1);
+  let h='';if(!laAdmin()){h+=`<div class="card"><h3 style="margin:0 0 4px">Hôm nay ${ngayVN(CC.ngay)}</h3>`;
   cas.forEach(c=>{const t=theoCa(hn,c.i),bu=t.vao&&+t.vao.tre?+t.vao.tre:0;
     h+=`<div class="mu" style="margin-top:8px">Ca ${esc(c.ten.toLowerCase())} ${hVN(c.s)} - ${hVN(c.e)}${bu?` · <b style="color:var(--bad)">làm bù đến ${hVN(c.e+bu)}</b>`:''}</div><div class="ccDong">${oCC('Vào',t.vao)}${oCC('Ra',t.ra)}</div>`});
   const vs=cas.filter(c=>theoCa(hn,c.i).vao),cuoi=vs[vs.length-1],tHT=ht?theoCa(hn,ht.i):{};
@@ -1103,11 +1116,12 @@ function veCC(){if(!CC){$('ccND').innerHTML='<div class="empty">Đang tải...</
   const npHN=(CCB&&CCB.nghi||[]).filter(o=>o.tenDN===U.tenDN&&o.ngay===CC.ngay);
   if(npHN.length)h+=`<div style="margin-top:8px;color:var(--info)">🏖 Hôm nay đã báo nghỉ ${npHN.map(o=>esc(tenCaNP(o.ca))).join(', ')}</div>`;
   h+=`<button class="ghost" id="npBtn" style="width:100%;margin-top:8px" onclick="moNghi('')">🏖 Báo nghỉ</button>`;
-  h+=`<div class="mu" style="margin-top:6px">Vào muộn bao nhiêu phút thì làm bù bấy nhiêu phút; sau giờ bù mới tính tăng ca. Không chấm công và không báo nghỉ là tự ý nghỉ, bị trừ điểm thi đua.</div></div>`;
+  h+=`<div class="mu" style="margin-top:6px">Vào muộn bao nhiêu phút thì làm bù bấy nhiêu phút; sau giờ bù mới tính tăng ca. Không chấm công và không báo nghỉ là tự ý nghỉ, bị trừ điểm thi đua.</div></div>`;}
+  if(laAdmin())h+=`<div class="card"><div class="row"><h3 class="sp" style="margin:0">Báo cáo chấm công theo ngày</h3><input type="date" id="ccNgayBC" value="${esc(CC_BC_DATE||CC.ngay)}" max="${esc(CC.ngay)}" onchange="doiNgayBaoCao(this.value)" style="width:auto"></div><div id="ccBaoCaoNgay" style="margin-top:8px"><div class="mu">Đang tải...</div></div></div>`;
   h+=`<div class="card"><div class="row"><h3 class="sp" style="margin:0">${laQL()?'Bảng công':'Công tháng của tôi'}</h3><input type="month" id="ccThang" value="${esc(thang)}" onchange="CC_THANG=this.value;taiBangCong()" style="width:auto"></div><div id="ccBang" style="margin-top:8px"><div class="mu">Đang tải...</div></div>
     ${laQL()?`<button class="ghost" id="ccXuatBtn" style="width:100%;margin-top:8px" onclick="xuatCC()">📥 Xuất bảng công ra Excel</button>`:''}</div>`;
   if(laAdmin())h+=`<div class="card"><button class="ghost" style="width:100%" onclick="moCfgCC()">⚙️ Cài đặt chấm công</button></div>`;
-  $('ccND').innerHTML=h;if(CCB)veBangCong();else taiBangCong()}
+  $('ccND').innerHTML=h;if(CCB){veBangCong();if(laAdmin())veBaoCaoNgay()}else taiBangCong()}
 let CCNV_K='';
 async function taiBangCong(){try{const r=await goi('bangCong',TOKEN,CC_THANG||(CC&&CC.ngay.slice(0,7))||'');CCB=r;CC={cfg:r.cfg,ngay:r.ngay,homNay:r.homNay};luuCache();
   if(tabMo()==='cc')veCC();if(CCNV_K&&$('dlgCCNV').open)moCCNV(CCNV_K);capNhatAV()}catch(e){baoLoi(e);if($('ccBang'))$('ccBang').innerHTML='<div class="mu">Chưa tải được bảng công.</div>'}}
@@ -1144,7 +1158,7 @@ function luongNV(k,p,th){const l=CCB&&CCB.luong?CCB.luong[k]:null;if(!CCB||!CCB.
   return{l,cong,tc,a,b,dm,d,hs,congCN,donGia:c.donGia,tong:a+b+d}}
 function veBangCong(){const e=$('ccBang');if(!e||!CCB)return;const m=tongCong(CCB.ds,CCB.cfg,CCB.ngay);let h='';
   if(laQL()){const nv=CCB.nv||[];
-    if(CCB.thang===CCB.ngay.slice(0,7)){const vao=nv.filter(n=>m[n.tenDN]&&m[n.tenDN].ngay[CCB.ngay]),chua=nv.filter(n=>vao.indexOf(n)<0);
+    if(!laAdmin()&&CCB.thang===CCB.ngay.slice(0,7)){const vao=nv.filter(n=>m[n.tenDN]&&m[n.tenDN].ngay[CCB.ngay]),chua=nv.filter(n=>vao.indexOf(n)<0);
       h+=`<div class="bang" style="margin-bottom:8px"><span>Hôm nay đã chấm vào</span><b>${vao.length}/${nv.length}</b></div>${chua.length?`<div class="mu" style="margin-bottom:6px">Chưa chấm: ${chua.map(n=>esc(n.ten)).join(', ')}</div>`:''}`}
     const ten={};nv.forEach(n=>ten[n.tenDN]=n.ten);Object.keys(m).forEach(k=>{if(!ten[k])ten[k]=m[k].ten});
     const ks=Object.keys(ten).sort((a,b)=>((m[b]&&m[b].s.cong)||0)-((m[a]&&m[a].s.cong)||0)||String(ten[a]).localeCompare(ten[b]));
