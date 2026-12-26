@@ -556,7 +556,7 @@ async function guiDangNhap(){const u=$('lgUser').value.trim(),p=$('lgPass').valu
     const d=await goi('moApp',TOKEN);DS=d.phieu;VAPID=d.vapid||'';TONG=d.tongPhieu||DS.length;VIEC=d.viec||[];NV=d.nv||[];TRAM=d.tram||[];NVS=d.nvSua||[];CC=d.cc||null;luuCache();vaoApp();capNhatAV()}catch(e){baoLoi(e)}finally{$('lgBtn').disabled=false}}
 function vaoApp(){$('scLogin').classList.add('hide');$('scApp').classList.remove('hide');
   veWho();
-  $('fab').classList.toggle('hide',!coQuyen('tao'));$('qlTK').classList.toggle('hide',!laAdmin());moTab(chiLamViec()?'viec':'phieu');
+  $('fab').classList.toggle('hide',!coQuyen('tao'));$('qlTK').classList.toggle('hide',!laAdmin());moTab('viec');
   const app=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
   $('goiYCaiND').innerHTML=huongDanCai();
   $('goiYCai').classList.toggle('hide',app||localStorage.getItem('psc_an_cai')==='1');veTB();dongBoTB();CCN=null;veQuaGio();if(!moTuLink())taiCCN().then(kiemQuaGio);setTimeout(kiemNhac,800)}
