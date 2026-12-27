@@ -473,7 +473,7 @@ img.xemPhieu{display:block;width:100%;border:1px solid var(--bd);border-radius:8
   <div class="row"><button class="ghost sp" type="button" onclick="$('dlgMuon').close()">Huỷ</button><button class="sp" type="button" id="xmGui" onclick="guiMuon()">Gửi quản lý duyệt</button></div>
 </form></dialog>
 <dialog id="dlgDuyet"><form method="dialog" onsubmit="return false">
-  <h3 style="margin:0 0 8px;font-size:20px">🕒 Duyệt xin tới muộn</h3>
+  <h3 style="margin:0 0 8px;font-size:20px" id="dmTD">🕒 Duyệt xin tới muộn</h3>
   <div id="dmND"></div>
   <button type="button" style="width:100%;background:none;color:var(--mu);padding:8px;margin-top:8px;font-weight:500" onclick="$('dlgDuyet').close()">Để sau</button>
 </form></dialog>
@@ -1157,7 +1157,10 @@ function nCa(c){return c.caNgay?c.ten:'Ca '+c.ten.toLowerCase()}
 function caToi(){return caNgayC(CC.cfg,CC.ngay,((CCN&&CCN.ngay===CC.ngay&&CCN.nghi)||(CCB&&CCB.nghi)||[]),U.tenDN)[0]}
 function tcCua(ds,k,d){return(ds||[]).filter(o=>o.tenDN===k&&o.ngay===d).sort((a,b)=>a.buoi-b.buoi)}
 function tenBuoi(i){const c=dsCaC((CC&&CC.cfg)||(CCB&&CCB.cfg))[+i];return c?c.ten.toLowerCase():''}
-function dongTC(o){return`💪 Tăng ca buổi ${esc(tenBuoi(o.buoi))}: <b style="color:var(--ok)">${gioPhut(+o.phut)}</b>${o.noiDung?' · <span class="mu">'+esc(o.noiDung)+'</span>':''}`}
+function dongTC(o){return`💪 Tăng ca buổi ${esc(tenBuoi(o.buoi))}: <b>${gioPhut(+o.phut)}</b> · <b style="color:var(--${mauTC(o)})">${esc(ttTC(o).toLowerCase())}${o.nguoiDuyet?' ('+esc(o.nguoiDuyet)+')':''}</b>${o.noiDung?' · <span class="mu">'+esc(o.noiDung)+'</span>':''}`}
+/* tăng ca chỉ tính vào công và lương khi quản lý đã duyệt */
+function ttTC(o){return o.trangThai||'Chờ duyệt'}
+function mauTC(o){return{'Chờ duyệt':'warn','Đã duyệt':'ok'}[ttTC(o)]||'bad'}
 function gioMay(){const d=new Date();return d.getHours()*60+d.getMinutes()}
 function theoCa(hn,i){const x=(hn||[]).filter(o=>String(o.ca)===String(i));return{vao:x.find(o=>o.loai==='Vào'),ra:x.filter(o=>o.loai==='Ra').sort((a,b)=>a.luc<b.luc?-1:1).pop()}}
 let CC_QRMA='';
@@ -1216,7 +1219,14 @@ function dongDon(m,c){return`🕒 Xin muộn ${phutDon(m,c)} phút (tới ${esc(
 function dsChoDuyet(){if(!U||!laQL()||!CCN||CCN.ngay!==homNayMay())return[];return(CCN.muon||[]).filter(o=>o.ngay===CCN.ngay&&choDon(o))}
 function theDon(o){const c=caNgayC(CCN.cfg,o.ngay,CCN.nghi,o.tenDN)[+o.ca],n=(CCN.nv||[]).find(x=>x.tenDN===o.tenDN),ten=n?n.ten:o.ten;if(!c)return'';
   return`<div class="donM"><div class="row" style="gap:10px">${avt(o.tenDN,ten,38)}<div class="sp"><b>${esc(ten)}</b><div>Xin tới muộn <b>${phutDon(o,c)} phút</b>, tới lúc <b>${esc(o.gio)}</b></div></div></div><div style="margin-top:6px">Lý do: ${esc(o.lyDo)}</div><div class="nut2"><button type="button" class="ghost" data-id="${esc(o.id)}" onclick="duyetDon(this,false)">Không duyệt</button><button type="button" data-id="${esc(o.id)}" onclick="duyetDon(this,true)">✅ Duyệt</button></div></div>`}
-function veChoDuyet(){const e=$('ccDuyet');if(!e)return;const ds=dsChoDuyet();e.innerHTML=ds.length?`<div class="card"><h3 style="margin:0">Xin tới muộn chờ duyệt (${ds.length})</h3>${ds.map(theDon).join('')}</div>`:''}
+/* tăng ca chờ duyệt của mọi ngày, duyệt xong mới hết hiện */
+function dsTCCho(){return U&&laQL()&&CCN&&CCN.tangCaCho||[]}
+function theTC(o){const n=(CCN.nv||[]).find(x=>x.tenDN===o.tenDN),ten=n?n.ten:o.ten;
+  return`<div class="donM"><div class="row" style="gap:10px">${avt(o.tenDN,ten,38)}<div class="sp"><b>${esc(ten)}</b><div>Tăng ca buổi ${esc(tenBuoi(o.buoi))} ${ngayVN(o.ngay)}: <b>${gioPhut(+o.phut)}</b></div></div></div>${o.noiDung?`<div style="margin-top:6px">Làm: ${esc(o.noiDung)}</div>`:''}<div class="nut2"><button type="button" class="ghost" data-id="${esc(o.id)}" data-p="${esc(o.phut)}" onclick="duyetTC(this,false)">Không duyệt</button><button type="button" data-id="${esc(o.id)}" data-p="${esc(o.phut)}" onclick="duyetTC(this,true)">✅ Duyệt</button></div></div>`}
+async function duyetTC(b,dongY){const ns=[...b.parentNode.querySelectorAll('button')];ns.forEach(x=>x.disabled=true);
+  try{const o=await goi('duyetTangCa',TOKEN,b.dataset.id,dongY,b.dataset.p);toast((dongY?'✅ Đã duyệt':'Không duyệt')+' tăng ca '+gioPhut(+o.phut)+' của '+o.ten,4000)}catch(e){baoLoi(e)}
+  $('dlgDuyet').close();await taiCCN();if(tabMo()==='cc')await taiBangCong();else CCB=null;ns.forEach(x=>x.disabled=false)}
+function veChoDuyet(){const e=$('ccDuyet');if(!e)return;const ds=dsChoDuyet(),tc=dsTCCho();e.innerHTML=(tc.length?`<div class="card"><h3 style="margin:0">Tăng ca chờ duyệt (${tc.length})</h3>${tc.map(theTC).join('')}</div>`:'')+(ds.length?`<div class="card"><h3 style="margin:0">Xin tới muộn chờ duyệt (${ds.length})</h3>${ds.map(theDon).join('')}</div>`:'')}
 async function duyetDon(b,dongY){const ns=[...b.parentNode.querySelectorAll('button')];ns.forEach(x=>x.disabled=true);
   try{const o=await goi('duyetMuon',TOKEN,b.dataset.id,dongY);toast((dongY?'✅ Đã duyệt':'Đã từ chối')+' đơn của '+o.ten+', nhân viên nhận được thông báo',4000);$('dlgDuyet').close();await taiCCN()}
   catch(e){baoLoi(e);$('dlgDuyet').close();await taiCCN()}finally{ns.forEach(x=>x.disabled=false)}}
@@ -1238,7 +1248,8 @@ function veQuaGio(){const e=$('cqO');if(!U||!e)return;const ds=dsQuaGio(),toi=ds
   if(toi)h+=`<button type="button" class="cqDai" onclick="moQuaGio()"><i class="cqCham"></i><span class="sp"><b>Anh/chị chưa chấm công, quá ${gioPhut(toi.t.p)}</b><small>${toi.t.cas.some(x=>x.tt==='qua'&&choDon(x.m)&&gioMay()<pVN(x.m.gio))?'Đơn xin tới muộn đang chờ quản lý duyệt':'Bấm để chấm công, xin nghỉ hoặc xin tới muộn'}</small></span>›</button>`;
   if(khac.length)h+=`<button type="button" class="cqDai" onclick="CC_THANG='';CC_BC_DATE='';moTab('cc')"><i class="cqCham"></i><span class="sp"><b>${khac.length} người quá giờ chưa chấm công</b><small>${khac.slice(0,4).map(x=>esc(x.n.ten)+' '+gioPhut(x.t.p)).join(' · ')}${khac.length>4?' · và '+(khac.length-4)+' người nữa':''}</small></span>›</button>`;
   const don=dsChoDuyet();if(don.length)h+=`<button type="button" class="cqDai cam" onclick="CC_THANG='';CC_BC_DATE='';moTab('cc');scrollTo(0,0)"><i class="cqCham"></i><span class="sp"><b>${don.length} đơn xin tới muộn chờ duyệt</b><small>${don.slice(0,4).map(o=>esc(o.ten)+' '+(+o.phut||0)+' phút').join(' · ')}</small></span>›</button>`;
-  veChoDuyet();e.innerHTML=h;const n=new Set(khac.map(x=>x.n.tenDN).concat(toi?[U.tenDN]:[],don.map(o=>o.tenDN))).size;$('cqDem').textContent=n||'';$('cqDem').classList.toggle('hide',!n)}
+  const tcc=dsTCCho();if(tcc.length)h+=`<button type="button" class="cqDai cam" onclick="CC_THANG='';CC_BC_DATE='';moTab('cc');scrollTo(0,0)"><i class="cqCham"></i><span class="sp"><b>${tcc.length} lượt tăng ca chờ duyệt</b><small>${tcc.slice(0,4).map(o=>esc(o.ten)+' '+gioPhut(+o.phut)).join(' · ')}</small></span>›</button>`;
+  veChoDuyet();e.innerHTML=h;const n=new Set(khac.map(x=>x.n.tenDN).concat(toi?[U.tenDN]:[],don.map(o=>o.tenDN),tcc.map(o=>o.tenDN))).size;$('cqDem').textContent=n||'';$('cqDem').classList.toggle('hide',!n)}
 async function taiCCN(){try{const r=await goi('homNayCC',TOKEN);if(!U)return;CCN=r;CCN_LUC=Date.now();CC={cfg:r.cfg,ngay:r.ngay,homNay:r.ds.filter(o=>o.tenDN===U.tenDN)};
     if(CCB&&CCB.ngay===r.ngay&&CCB.thang===r.ngay.slice(0,7)){const gop=k=>(CCB[k]||[]).filter(o=>o.ngay!==r.ngay).concat(k==='ds'?r.ds:r[k]);CCB.ds=gop('ds');CCB.nghi=gop('nghi');CCB.muon=gop('muon');CCB.tangCa=gop('tangCa')}
     veQuaGio();if(tabMo()==='cc'&&CCB&&!document.querySelector('dialog[open]')&&!(document.activeElement&&['ccNgayBC','ccThang'].indexOf(document.activeElement.id)>=0)){const y=scrollY;veCC();scrollTo(0,y)}return true}catch(e){return false}}
@@ -1279,10 +1290,10 @@ function tcCu(){const k=TC_K||U.tenDN,d=$('tcNgay').value,hn=CCN&&CCN.ngay===d?C
 function chipTC(){const v=$('tcPhut').value.trim();$('tcNhanh').querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.p===v))}
 function veTC(){const k=TC_K||U.tenDN,d=$('tcNgay').value,cu=tcCu(),b=dsCaC(CC.cfg)[+$('tcBuoi').value],v=((CCB&&CCB.thang===d.slice(0,7)&&CCB.ds)||(CCN&&CCN.ds)||[]).find(o=>o.tenDN===k&&o.ngay===d&&o.loai==='Vào'),cuoi=dsCaC(CC.cfg).length-1,som=d===CC.ngay&&gioMay()<b.e;
   $('tcPhut').value=cu?cu.phut:'';$('tcND').value=cu?cu.noiDung:'';$('tcXoa').classList.toggle('hide',!cu);$('tcGui').textContent=cu?'Lưu số mới':'Lưu tăng ca';$('tcGui').disabled=som;chipTC();
-  $('tcTT').innerHTML=som?`<span style="color:var(--bad)">Hết buổi ${esc(b.ten.toLowerCase())} (${hVN(b.e)}) mới nhập tăng ca được.</span>`:v&&+v.tre&&b.i===cuoi?`<span style="color:var(--warn)">Hôm đó vào muộn ${esc(v.tre)} phút phải làm bù tới ${hVN(b.e+ +v.tre)}, chỉ nhập phần làm thêm sau giờ đó.</span>`:`<span class="mu">Chỉ nhập phần làm thêm ngoài giờ (sau ${hVN(b.e)}${b.i===0?' hoặc trước '+hVN(b.s):''}).${laQL()?'':' Quản lý nhận được thông báo.'}</span>`}
+  $('tcTT').innerHTML=(cu?`<div style="margin-bottom:6px">${dongTC(cu)}${laQL()?'':'. Sửa số thì phải duyệt lại.'}</div>`:'')+(som?`<span style="color:var(--bad)">Hết buổi ${esc(b.ten.toLowerCase())} (${hVN(b.e)}) mới nhập tăng ca được.</span>`:v&&+v.tre&&b.i===cuoi?`<span style="color:var(--warn)">Hôm đó vào muộn ${esc(v.tre)} phút phải làm bù tới ${hVN(b.e+ +v.tre)}, chỉ nhập phần làm thêm sau giờ đó.</span>`:`<span class="mu">Chỉ nhập phần làm thêm ngoài giờ (sau ${hVN(b.e)}${b.i===0?' hoặc trước '+hVN(b.s):''}).${laQL()?'':' Quản lý duyệt xong mới được tính.'}</span>`)}
 async function guiTC(){const p=+$('tcPhut').value;if(!(Number.isInteger(p)&&p>0&&p<=360)){toast('Nhập số phút tăng ca từ 1 đến 360');$('tcPhut').focus();return}
   const b=$('tcGui');b.disabled=true;
-  try{const o=await goi('baoTangCa',TOKEN,{tenDN:TC_K,ngay:$('tcNgay').value,buoi:$('tcBuoi').value,phut:p,noiDung:$('tcND').value.trim()});$('dlgTC').close();toast(`✅ Đã ghi tăng ca buổi ${tenBuoi(o.buoi)} ${gioPhut(+o.phut)}`,4000);await taiBangCong();taiCCN()}catch(e){baoLoi(e)}finally{b.disabled=false}}
+  try{const o=await goi('baoTangCa',TOKEN,{tenDN:TC_K,ngay:$('tcNgay').value,buoi:$('tcBuoi').value,phut:p,noiDung:$('tcND').value.trim()});$('dlgTC').close();toast(`✅ Đã ghi tăng ca buổi ${tenBuoi(o.buoi)} ${gioPhut(+o.phut)}${ttTC(o)==='Chờ duyệt'?', chờ quản lý duyệt':''}`,4000);await taiBangCong();taiCCN()}catch(e){baoLoi(e)}finally{b.disabled=false}}
 async function xoaTC(){const cu=tcCu();if(!cu||!confirm('Xoá lượt tăng ca này?'))return;try{await goi('xoaTangCa',TOKEN,cu.id);$('dlgTC').close();toast('Đã xoá tăng ca');await taiBangCong();taiCCN()}catch(e){baoLoi(e)}}
 /* app đang mở mà tới giờ hỏi: hỏi 1 lần mỗi buổi, máy nào không nhận thông báo vẫn thấy */
 function kiemTangCa(){if(!U||!CCN||CCN.ngay!==homNayMay()||document.querySelector('dialog[open],.page:not(.hide)'))return;const pm=gioMay(),cfg=CCN.cfg,k=U.tenDN,ds=dsCaC(cfg).slice(0,2),x=theoCa(CCN.ds.filter(o=>o.tenDN===k),0);if(!x.vao)return;
@@ -1294,7 +1305,9 @@ function kiemTangCa(){if(!U||!CCN||CCN.ngay!==homNayMay()||document.querySelecto
 async function moTuNhacCC(cc,lam){moTab('cc');if(!await taiCCN()){toast('Chưa tải được dữ liệu chấm công, kiểm tra mạng rồi thử lại',4000);return}
   if(cc.slice(0,3)==='dm_'){const o=(CCN.muon||[]).find(x=>x.id===cc.slice(3));if(!o){toast('Đơn này của ngày cũ');return}
     if(!dsChoDuyet().includes(o)){toast('Đơn của '+o.ten+': '+ttDon(o).toLowerCase()+(o.nguoiDuyet?' ('+o.nguoiDuyet+')':''),4000);return}
-    document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('dmND').innerHTML=theDon(o);$('dlgDuyet').showModal();return}
+    document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('dmTD').textContent='🕒 Duyệt xin tới muộn';$('dmND').innerHTML=theDon(o);$('dlgDuyet').showModal();return}
+  if(cc.slice(0,3)==='dt_'){const o=dsTCCho().find(x=>x.id===cc.slice(3));if(!o){toast('Lượt tăng ca này đã xử lý hoặc đã xoá',4000);return}
+    document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('dmTD').textContent='💪 Duyệt tăng ca';$('dmND').innerHTML=theTC(o);$('dlgDuyet').showModal();return}
   if(cc.slice(0,3)==='tc_'){const [,d,b]=cc.split('_');document.querySelectorAll('dialog[open]').forEach(x=>x.close());moTC('',d,+b,true);return}
   const ngay=cc.split('_')[0],c=caToi();if(ngay!==CC.ngay||!c){toast('Lời nhắc này của ngày cũ');return}
   const t=ttCa(CCN,U.tenDN,ngay,c);if(t.v){toast('✅ Hôm nay đã chấm vào lúc '+t.v.luc.slice(11,16),4000);return}
@@ -1310,7 +1323,7 @@ function veBaoCaoNgay(){const e=$('ccBaoCaoNgay');if(!e||!CCB)return;const d=$('
   const dem=f=>nv.filter(f).length,co1=t=>x=>x.t.cas.some(c=>c.tt===t),da=dem(x=>x.t.vao),qua=dem(co1('qua')),vang=dem(co1('vang')),muon=dem(x=>x.t.cas.some(c=>c.m&&ttDon(c.m)!=='Không duyệt')),nghi=dem(co1('nghi')),so=hn&&qua?qua:vang;
   let h=`<div class="cqTK"><div><b>${da}/${nv.length}</b>Đã chấm</div><div class="${so?'do':''}"><b>${so}</b>${hn&&(qua||!vang)?'Quá giờ':'Không chấm'}</div><div><b>${muon}</b>Xin muộn</div><div><b>${nghi}</b>Báo nghỉ</div></div>
     <div class="cqThanh"><i style="width:${Math.round(da/nv.length*100)}%"></i></div><div class="mu" style="font-size:13px">Bấm tích vào một người để xem chi tiết${hn?' · cập nhật '+hVN(gioMay()):''}</div>`;
-  h+=nv.map(({n,t})=>`<label class="cqNg ${t.tt==='qua'?'qua':''}"><input type="checkbox" class="ccBCChon" value="${esc(n.tenDN)}" onchange="chonBaoCaoNgay(this)">${avt(n.tenDN,n.ten,38)}<span class="sp" style="min-width:0"><span class="ten"><b>${esc(n.ten)}</b><span class="vien v-${t.tt} ${t.tt==='qua'?'dac':''}">${t.tt==='qua'?'Quá giờ '+gioPhut(t.p):TT_CA[t.tt]}</span></span>${t.cas.map(x=>dongCa(x)).join('')}${tcCua(CCB.tangCa,n.tenDN,d).map(o=>`<span class="cqCa"><span>Tăng ca ${esc(tenBuoi(o.buoi))}</span><span style="color:var(--ok)">${gioPhut(+o.phut)}</span></span>`).join('')}</span></label>`).join('');
+  h+=nv.map(({n,t})=>`<label class="cqNg ${t.tt==='qua'?'qua':''}"><input type="checkbox" class="ccBCChon" value="${esc(n.tenDN)}" onchange="chonBaoCaoNgay(this)">${avt(n.tenDN,n.ten,38)}<span class="sp" style="min-width:0"><span class="ten"><b>${esc(n.ten)}</b><span class="vien v-${t.tt} ${t.tt==='qua'?'dac':''}">${t.tt==='qua'?'Quá giờ '+gioPhut(t.p):TT_CA[t.tt]}</span></span>${t.cas.map(x=>dongCa(x)).join('')}${tcCua(CCB.tangCa,n.tenDN,d).map(o=>`<span class="cqCa"><span>Tăng ca ${esc(tenBuoi(o.buoi))}</span><span style="color:var(--${mauTC(o)})">${gioPhut(+o.phut)}${ttTC(o)==='Đã duyệt'?'':', '+esc(ttTC(o).toLowerCase())}</span></span>`).join('')}</span></label>`).join('');
   e.innerHTML=h}
 function dongCa(x){const g=o=>esc(o.luc.slice(11,16));let p;
   if(x.v)p=`<b>${g(x.v)} - ${x.r?g(x.r):x.tt==='quen'?'<span style="color:var(--warn)">quên ra</span>':'...'}</b>${+x.v.tre?` <span style="color:var(--bad)">muộn ${gioPhut(+x.v.tre)}</span>${x.m&&ttDon(x.m)==='Đã duyệt'?` <span style="color:var(--ok)">duyệt ${gioPhut(phutDon(x.m,x.c))}</span>`:''}`:''}${x.r&&+x.r.som?` <span style="color:var(--warn)">thiếu ${gioPhut(+x.r.som)}</span>`:''}`;
@@ -1341,7 +1354,7 @@ function veCC(){if(!CC){$('ccND').innerHTML='<div class="empty">Đang tải...</
   if(nghiHN.length)h+=`<div style="margin-top:8px;color:var(--info)">🏖 Hôm nay đã báo nghỉ ${nghiHN.map(o=>esc(tenCaNP(o.ca))).join(', ')}</div>`;
   const coMuon=!tHT.vao&&gioMay()<ht.e-1&&ttCa(B,U.tenDN,CC.ngay,ht).tt!=='nghi';
   h+=`<div class="nut2"><button class="ghost" id="npBtn" onclick="moNghi('')">🏖 Báo nghỉ</button>${coMuon?`<button class="ghost" id="xmBtn" onclick="moMuon()">🕒 Xin tới muộn</button>`:''}</div>`;
-  h+=`<div class="mu" style="margin-top:6px">Mỗi ngày chấm 2 lần: vào ${hVN(ht.s)}, ra ${hVN(ht.e)}. Vào muộn bao nhiêu phút thì làm bù bấy nhiêu phút. Tăng ca tự nhập theo từng buổi. Không chấm công và không báo nghỉ là tự ý nghỉ, bị trừ điểm thi đua.</div></div>`;}
+  h+=`<div class="mu" style="margin-top:6px">Mỗi ngày chấm 2 lần: vào ${hVN(ht.s)}, ra ${hVN(ht.e)}. Vào muộn bao nhiêu phút thì làm bù bấy nhiêu phút. Tăng ca tự nhập theo từng buổi, quản lý duyệt mới tính. Không chấm công và không báo nghỉ là tự ý nghỉ, bị trừ điểm thi đua.</div></div>`;}
   if(laQL()){const bc=`<div class="card"><h3 style="margin:0">Tình hình chấm công</h3><div class="cqNgay"><button class="ghost" type="button" aria-label="Ngày trước" onclick="lechNgayBC(-1)">‹</button><input type="date" id="ccNgayBC" value="${esc(CC_BC_DATE||CC.ngay)}" max="${esc(CC.ngay)}" onchange="doiNgayBaoCao(this.value)"><button class="ghost" type="button" id="ccNgaySau" aria-label="Ngày sau" onclick="lechNgayBC(1)">›</button></div><div id="ccBaoCaoNgay"><div class="mu">Đang tải...</div></div></div>`;h='<div id="ccDuyet"></div>'+bc+h}
   h+=`<div class="card"><div class="row"><h3 class="sp" style="margin:0">${laQL()?'Bảng công':'Công tháng của tôi'}</h3><input type="month" id="ccThang" value="${esc(thang)}" onchange="CC_THANG=this.value;taiBangCong()" style="width:auto"></div><div id="ccBang" style="margin-top:8px"><div class="mu">Đang tải...</div></div>
     ${laQL()?`<button class="ghost" id="ccXuatBtn" style="width:100%;margin-top:8px" onclick="xuatCC()">📥 Xuất bảng công ra Excel</button>`:''}</div>`;
@@ -1363,9 +1376,9 @@ function tongCong(ds,cfg,homnay){const m={},cas=dsCaC(cfg),n=Math.max(1,cas.leng
   bb.forEach(k=>{const n0=(CCB&&CCB.nv||[]).find(x=>x.tenDN===k);for(let d=tu;d<=den;d=ngayCong(d,1))cas.forEach(ca=>{const g=motLan(cfg,d)?caNgayC(cfg,d,np,k)[0]:ca;if(d===homnay&&pm<g.e)return;
     const p=m[k],x=p&&p.ngay[d];if(x&&x.ca[g.i]&&x.ca[g.i].vao)return;if(np.some(o=>o.tenDN===k&&o.ngay===d&&(o.ca==='all'||o.ca===String(ca.i))))return;
     D(P(k,n0?n0.ten:(k===U.tenDN?U.ten:k)),d).vang.push(ca.i)})});
-  Object.values(m).forEach(p=>{const s={cong:0,tre:0,phutTre:0,som:0,phutSom:0,tc:0,ngoai:0,thieuRa:0,soNgay:0,soCa:0,nghi:0,vang:0,truDiem:0};
+  Object.values(m).forEach(p=>{const s={cong:0,tre:0,phutTre:0,som:0,phutSom:0,tc:0,tcCho:0,ngoai:0,thieuRa:0,soNgay:0,soCa:0,nghi:0,vang:0,truDiem:0};
     Object.keys(p.ngay).forEach(k=>{const d=p.ngay[k];d.cong=0;let co=0;
-      d.tc.forEach(o=>s.tc+=+o.phut||0);
+      d.tc.forEach(o=>{if(ttTC(o)==='Đã duyệt')s.tc+=+o.phut||0;else if(ttTC(o)==='Chờ duyệt')s.tcCho+=+o.phut||0});
       caNgayC(cfg,k,np,p.tenDN).forEach(ca=>{const c=d.ca[ca.i];if(!c)return;c.cong=0;if(!c.vao)return;co=1;const nb=ca.caNgay?ca.buoi.length:1,len=ca.caNgay?phutLamC(ca,ca.s,ca.e):Math.max(1,ca.e-ca.s),day=ca.caNgay?len/tong:1/n;s.soCa+=nb;
         if(c.ra){c.cong=(len-Math.min(len,+c.ra.som||0))/len*day;if(+c.ra.som){s.som++;s.phutSom+=+c.ra.som}if(!ca.caNgay)s.tc+=+c.ra.tc||0}
         else if(k!==homnay){c.cong=Math.min((+cfg.thieuRa||0)*nb,day);s.thieuRa++}else{c.dangLam=true;d.dangLam=true}
@@ -1377,7 +1390,7 @@ function tongCong(ds,cfg,homnay){const m={},cas=dsCaC(cfg),n=Math.max(1,cas.leng
 function diemViecThang(k,th){return VIEC.filter(v=>v.trangThai!=='Đã huỷ'&&ngayViec(v).slice(0,7)===th&&coLam(v,k)&&vXong(v)).reduce((s,v)=>s+diemViec(v).tong/Math.max(1,dsLam(v).length),0)}
 function thiDua(k,p){const dv=diemViecThang(k,CCB.thang),tru=p?p.s.truDiem:0;return{dv,tru,tong:dv-tru}}
 function gioPhut(p){p=Math.round(p);return p>=60?Math.floor(p/60)+'g'+(p%60?z2(p%60):''):p+'p'}
-function tomS(s){return`<b>${soVN(s.cong)}</b> công · ${s.soNgay} ngày · muộn ${s.tre}${s.tre?' ('+s.phutTre+'p)':''} · thiếu giờ ${s.som}${s.som?' ('+s.phutSom+'p)':''}${s.tc?' · <span style="color:var(--ok)">tăng ca '+gioPhut(s.tc)+'</span>':''}${s.ngoai?' · <span style="color:var(--bad)">ngoài vùng '+s.ngoai+'</span>':''}${s.thieuRa?' · <span style="color:var(--warn)">quên ra '+s.thieuRa+'</span>':''}${s.nghi?' · <span style="color:var(--info)">nghỉ phép '+soVN(s.nghi)+'/'+soVN(+(CCB&&CCB.cfg.soNgayNghi)||0)+' ngày</span>':''}${s.vang?' · <b style="color:var(--bad)">tự ý nghỉ '+s.vang+' buổi'+(s.truDiem?' (−'+soVN(s.truDiem)+' điểm)':'')+'</b>':''}`}
+function tomS(s){return`<b>${soVN(s.cong)}</b> công · ${s.soNgay} ngày · muộn ${s.tre}${s.tre?' ('+s.phutTre+'p)':''} · thiếu giờ ${s.som}${s.som?' ('+s.phutSom+'p)':''}${s.tc?' · <span style="color:var(--ok)">tăng ca '+gioPhut(s.tc)+'</span>':''}${s.tcCho?' · <span style="color:var(--warn)">tăng ca chờ duyệt '+gioPhut(s.tcCho)+'</span>':''}${s.ngoai?' · <span style="color:var(--bad)">ngoài vùng '+s.ngoai+'</span>':''}${s.thieuRa?' · <span style="color:var(--warn)">quên ra '+s.thieuRa+'</span>':''}${s.nghi?' · <span style="color:var(--info)">nghỉ phép '+soVN(s.nghi)+'/'+soVN(+(CCB&&CCB.cfg.soNgayNghi)||0)+' ngày</span>':''}${s.vang?' · <b style="color:var(--bad)">tự ý nghỉ '+s.vang+' buổi'+(s.truDiem?' (−'+soVN(s.truDiem)+' điểm)':'')+'</b>':''}`}
 function luongNV(k,p,th){const l=CCB&&CCB.luong?CCB.luong[k]:null;if(!CCB||!CCB.luong)return null;const c=cfgDiem();
   const dm=diemViecThang(k,th);
   const hs=l&&+l.hsCN>1?+l.hsCN:1,congCN=p?Object.keys(p.ngay).filter(x=>new Date(x+'T12:00:00Z').getUTCDay()===0).reduce((s,x)=>s+(p.ngay[x].cong||0),0):0;
@@ -1389,7 +1402,7 @@ function veBangCong(){const e=$('ccBang');if(!e||!CCB)return;const m=tongCong(CC
     const ks=Object.keys(ten).sort((a,b)=>((m[b]&&m[b].s.cong)||0)-((m[a]&&m[a].s.cong)||0)||String(ten[a]).localeCompare(ten[b]));
     h+=ks.map(k=>{const p=m[k],L=luongNV(k,p,CCB.thang);return`<div class="ccNV" data-k="${esc(k)}" onclick="moCCNV(this.dataset.k)">${avt(k,ten[k],38)}<div class="sp"><b>${esc(ten[k])}</b><div class="mu" style="font-size:13px">${p?tomS(p.s):'Chưa chấm công tháng này'} · 🏆 ${soD(thiDua(k,p).tong)} điểm${L&&L.tong?' · 💰 ≈ '+tien(L.tong):''}</div></div><span class="mu">›</span></div>`}).join('')||'<div class="mu">Chưa có nhân viên.</div>';
     if(CCB.thang===CCB.ngay.slice(0,7))h+=dsNghiSapToi(true);
-    h+=`<div class="mu" style="margin-top:8px">Làm đủ ngày = 1 công, thiếu giờ thì trừ theo phút. Quên chấm ra cả ngày = ${soVN(Math.min(1,+CCB.cfg.thieuRa*dsCaC(CCB.cfg).length))} công. Tăng ca lấy theo số phút nhân viên tự nhập. Bấm từng người để xem chi tiết, ảnh, sửa giờ.</div>`}
+    h+=`<div class="mu" style="margin-top:8px">Làm đủ ngày = 1 công, thiếu giờ thì trừ theo phút. Quên chấm ra cả ngày = ${soVN(Math.min(1,+CCB.cfg.thieuRa*dsCaC(CCB.cfg).length))} công. Tăng ca chỉ tính lượt quản lý đã duyệt. Bấm từng người để xem chi tiết, ảnh, sửa giờ.</div>`}
   else{const p=m[U.tenDN],T=thiDua(U.tenDN,p);
     h+=`<div class="bang" style="margin-bottom:8px"><span>🏆 Điểm thi đua tháng</span><b>${soD(T.tong)}</b></div><div class="mu" style="margin:-4px 0 8px">Điểm việc ${soD(T.dv)}${T.tru?' − tự ý nghỉ '+soD(T.tru):''}</div>`;
     h+=p?`<div style="margin-bottom:6px">${tomS(p.s)}</div>${dsNghiSapToi(false)}${dsNgayCC(p)}`:`${dsNghiSapToi(false)}<div class="mu">Tháng này chưa chấm công.</div>`}
@@ -1451,7 +1464,7 @@ async function xuatCC(){if(!CCB)return;const m=tongCong(CCB.ds,CCB.cfg,CCB.ngay)
   ks.forEach(k=>{const p=m[k],s=p?p.s:{soNgay:0,soCa:0,cong:0,tre:0,phutTre:0,som:0,phutSom:0,tc:0,thieuRa:0,ngoai:0,nghi:0,vang:0,truDiem:0};const T=thiDua(k,p),r=[ten[k],k,s.soNgay,s.soCa,Math.round(s.cong*100)/100,s.tre,s.phutTre,s.som,s.phutSom,Math.round(s.tc/60*100)/100,s.thieuRa,s.ngoai,s.nghi||0,s.vang||0,Math.round(T.dv*100)/100,T.tru,Math.round(T.tong*100)/100];
     if(ad){const L=luongNV(k,p,CCB.thang);r.push(L.l?+L.l.ngay:0,L.a,L.l?+L.l.tc:0,L.b,Math.round(L.dm*100)/100,L.d,L.tong)}rows.push(r)});
   rows.push([],['CHI TIẾT TỪNG NGÀY'],['Nhân viên','Ngày','Ca','Giờ vào','Giờ ra','Muộn (phút)','Phải làm tới','Thiếu (phút)','Tăng ca (phút)','Công','Vị trí','Ghi chú']);
-  ks.forEach(k=>{const p=m[k];if(!p)return;Object.keys(p.ngay).sort().forEach(d=>{const dd=p.ngay[d];dd.nghi.forEach(o=>rows.push([ten[k],d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),tenCaNP(o.ca),'Nghỉ phép','','','','','','','',o.lyDo]));dd.vang.forEach(i=>rows.push([ten[k],d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),(cas[i]||{}).ten,'Tự ý nghỉ','','','','','','','','Trừ '+(+CCB.cfg.truVang||0)+' điểm thi đua']));dd.tc.forEach(o=>rows.push([ten[k],ngayX(d),'Buổi '+tenBuoi(o.buoi),'Tăng ca tự nhập','','','','',+o.phut||0,'','',o.noiDung]));caNgayC(CCB.cfg,d,CCB.nghi,k).forEach(ca=>{const c=p.ngay[d].ca[ca.i];if(!c||!c.vao)return;const v=c.vao,r=c.ra;
+  ks.forEach(k=>{const p=m[k];if(!p)return;Object.keys(p.ngay).sort().forEach(d=>{const dd=p.ngay[d];dd.nghi.forEach(o=>rows.push([ten[k],d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),tenCaNP(o.ca),'Nghỉ phép','','','','','','','',o.lyDo]));dd.vang.forEach(i=>rows.push([ten[k],d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),(cas[i]||{}).ten,'Tự ý nghỉ','','','','','','','','Trừ '+(+CCB.cfg.truVang||0)+' điểm thi đua']));dd.tc.forEach(o=>rows.push([ten[k],ngayX(d),'Buổi '+tenBuoi(o.buoi),'Tăng ca '+ttTC(o).toLowerCase(),'','','','',ttTC(o)==='Đã duyệt'?+o.phut||0:0,'','',(ttTC(o)==='Đã duyệt'?'':'Nhân viên nhập '+(+o.phut||0)+' phút, chưa tính. ')+(o.noiDung||'')]));caNgayC(CCB.cfg,d,CCB.nghi,k).forEach(ca=>{const c=p.ngay[d].ca[ca.i];if(!c||!c.vao)return;const v=c.vao,r=c.ra;
     rows.push([ten[k],d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),ca.ten,v.luc.slice(11,16),r?r.luc.slice(11,16):(c.dangLam?'đang làm':'quên chấm'),+v.tre||0,hVN(ca.e+(+v.tre||0)),r?+r.som||0:'',r&&!ca.caNgay?+r.tc||0:'',Math.round(c.cong*1000)/1000,
       (v.trongVung==='1'&&(!r||r.trongVung==='1'))?'Trong vùng':'Ngoài vùng',[v.ghiChu,r&&r.ghiChu].filter(Boolean).join(' | ')])})})});
   const b=$('ccXuatBtn');if(b)b.disabled=true;
