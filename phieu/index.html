@@ -383,10 +383,11 @@ img.xemPhieu{display:block;width:100%;border:1px solid var(--bd);border-radius:8
   <h3 style="margin:0 0 8px" id="qTieuDe">Quét IMEI / Serial</h3>
   <div style="position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3">
     <video id="qVideo" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>
-    <div style="position:absolute;left:8%;right:8%;top:38%;height:24%;border:2px solid #22c55e;border-radius:8px;box-shadow:0 0 0 999px #0005"></div>
+    <div id="qKhung" style="position:absolute;left:8%;right:8%;top:38%;height:24%;border:2px solid #22c55e;border-radius:8px;box-shadow:0 0 0 999px #0005"></div>
   </div>
   <div class="mu" id="qTT" style="margin:8px 0">Đưa mã vạch hoặc mã QR vào khung xanh.</div>
-  <button class="ghost" type="button" style="width:100%" onclick="$('fileQuet').click()">📷 Chụp ảnh mã vạch để đọc</button>
+  <button class="ghost hide" type="button" id="qDen" style="width:100%;margin-bottom:8px" onclick="batDen()">🔦 Bật đèn</button>
+  <button class="ghost" type="button" id="qChup" style="width:100%" onclick="$('fileQuet').click()">📷 Chụp ảnh mã vạch để đọc</button>
   <input type="file" id="fileQuet" accept="image/*" capture="environment" class="hide" onchange="quetAnh(this)">
   <button class="ghost" type="button" style="width:100%;margin-top:8px" onclick="dongQuet()">Đóng</button>
 </dialog>
@@ -885,13 +886,49 @@ function napZXing(){if(window.ZXing)return Promise.resolve();return new Promise(
 function docGia(){const Z=ZXing,h=new Map(),F=Z.BarcodeFormat;
   h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[F.CODE_128,F.CODE_39,F.CODE_93,F.EAN_13,F.EAN_8,F.UPC_A,F.ITF,F.QR_CODE,F.DATA_MATRIX]);h.set(Z.DecodeHintType.TRY_HARDER,true);
   return new Z.BrowserMultiFormatReader(h,300)}
-async function moQuet(cc){QUET_CC=!!cc;$('qTieuDe').textContent=cc?'Quét mã QR chấm công':'Quét IMEI / Serial';$('qTT').textContent='Đang mở camera...';$('dlgQuet').showModal();
+/* QR chấm công: đọc thẳng từ camera, đưa vào khung là nhận. Dùng bộ đọc có sẵn của máy (Android), máy không có thì dùng jsQR (iPhone) */
+let QC=null;
+function napJsQR(){if(window.jsQR)return Promise.resolve();return new Promise((ok,loi)=>{const s=document.createElement('script');
+  s.src=['https:','','cdn.jsdelivr.net','npm','jsqr@1.4.0','dist','jsQR.min.js'].join('/');s.onload=()=>ok();s.onerror=()=>{s.remove();loi(new Error('Không tải được bộ đọc mã QR, kiểm tra mạng.'))};document.head.appendChild(s)})}
+function tatQC(){const q=QC;QC=null;if(!q)return;clearTimeout(q.h);if(q.st)q.st.getTracks().forEach(t=>t.stop());$('qVideo').srcObject=null;$('qDen').classList.add('hide')}
+async function batDen(){const q=QC;if(!q||!q.st)return;try{await q.st.getVideoTracks()[0].applyConstraints({advanced:[{torch:!q.den}]});q.den=!q.den;$('qDen').textContent=q.den?'🔦 Tắt đèn':'🔦 Bật đèn'}catch(e){}}
+async function quetQRCC(){tatQC();const q=QC={},v=$('qVideo');
+  const nap=napJsQR().catch(()=>{});
+  try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('khong ho tro');
+    const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    if(QC!==q){st.getTracks().forEach(t=>t.stop());return}
+    q.st=st;v.srcObject=st;await v.play()}
+  catch(e){if(QC!==q)return;tatQC();$('qChup').classList.remove('hide');
+    $('qTT').textContent=(e&&e.name==='NotAllowedError'?'App chưa được phép dùng camera. Cho phép Camera trong cài đặt của Chrome / Safari rồi mở lại. ':'Không mở được camera trực tiếp. ')+'Tạm thời bấm "Chụp ảnh mã vạch để đọc".';return}
+  const tr=q.st.getVideoTracks()[0],kn=tr.getCapabilities?tr.getCapabilities():{};
+  if((kn.focusMode||[]).includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+  if(kn.torch){$('qDen').textContent='🔦 Bật đèn';$('qDen').classList.remove('hide')}
+  $('qTT').textContent='Đưa mã QR vào khung xanh, app tự nhận, không cần chụp.';
+  let bd=null;try{if(window.BarcodeDetector&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))bd=new BarcodeDetector({formats:['qr_code']})}catch(e){}
+  if(!bd)await nap;if(QC!==q)return;
+  if(!bd&&!window.jsQR){$('qTT').textContent='Không tải được bộ đọc mã QR. Kiểm tra mạng rồi mở lại.';$('qChup').classList.remove('hide');return}
+  const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true}),t0=Date.now();let lan=0;
+  const docJs=()=>{const W=v.videoWidth,H=v.videoHeight,ca=lan%2===1,m=Math.min(W,H),sw=ca?W:m,sh=ca?H:m,k=Math.min(1,(ca?960:640)/Math.max(sw,sh));
+    c.width=Math.round(sw*k);c.height=Math.round(sh*k);g.drawImage(v,(W-sw)/2,(H-sh)/2,sw,sh,0,0,c.width,c.height);
+    const r=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'dontInvert'});return r?r.data:''};
+  const vong=async()=>{if(QC!==q)return;let t='';lan++;
+    if(v.readyState>=2&&v.videoWidth){
+      if(bd)try{const ds=await bd.detect(v);t=ds.length?ds[0].rawValue:''}catch(e){bd=null}
+      /* bộ đọc của máy im lặng quá 1,5 giây thì cho jsQR đọc cùng */
+      if(!t&&window.jsQR&&(!bd||Date.now()-t0>1500))try{t=docJs()}catch(e){}}
+    if(QC!==q)return;if(t&&t.trim()){xongQuet(t);return}
+    if(Date.now()-t0>12000)$('qChup').classList.remove('hide');
+    q.h=setTimeout(vong,80)};
+  vong()}
+async function moQuet(cc){QUET_CC=!!cc;$('qChup').classList.toggle('hide',!!cc);$('qDen').classList.add('hide');
+  $('qKhung').style.cssText='position:absolute;border:2px solid #22c55e;border-radius:8px;box-shadow:0 0 0 999px #0005;'+(cc?'left:20%;right:20%;top:10%;height:80%':'left:8%;right:8%;top:38%;height:24%');$('qTieuDe').textContent=cc?'Quét mã QR chấm công':'Quét IMEI / Serial';$('qTT').textContent='Đang mở camera...';$('dlgQuet').showModal();
+  if(cc){quetQRCC();return}
   try{await napZXing();QR=docGia();
     await QR.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}},$('qVideo'),(r)=>{if(r)xongQuet(r.getText())});
     $('qTT').textContent=QUET_CC?'Đưa mã QR dán ở cửa hàng vào khung xanh.':'Đưa mã vạch hoặc mã QR vào khung xanh, giữ máy yên.'}
   catch(e){$('qTT').textContent=(window.ZXing?'Không mở được camera trực tiếp trên trình duyệt này. ':e.message+' ')+'Bấm "Chụp ảnh mã vạch để đọc" bên dưới.'}}
-function dongQuet(){try{QR&&QR.reset()}catch(e){}QR=null;if($('dlgQuet').open)$('dlgQuet').close()}
-$('dlgQuet').addEventListener('close',()=>{try{QR&&QR.reset()}catch(e){}QR=null});
+function dongQuet(){tatQC();try{QR&&QR.reset()}catch(e){}QR=null;if($('dlgQuet').open)$('dlgQuet').close()}
+$('dlgQuet').addEventListener('close',()=>{tatQC();try{QR&&QR.reset()}catch(e){}QR=null});
 function xongQuet(t){if(QUET_CC){t=String(t||'').trim();if(!t)return;dongQuet();quetXongCC(t);return}setTimeout(xemTruoc,0);t=String(t||'').trim().replace(/^(S\/?N|SN|IMEI)\s*[:：]?\s*/i,'');if(!t)return;dongQuet();$('fmImei').value=t;toast('Đã quét: '+t,3500);if(navigator.vibrate)navigator.vibrate(80)}
 async function quetAnh(inp){const f=inp.files[0];inp.value='';if(!f)return;$('qTT').textContent='Đang đọc ảnh...';
   try{await napZXing();const {im,u}=await docAnh(f);const t=await docMaTuAnh(im);URL.revokeObjectURL(u);
