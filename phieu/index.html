@@ -1078,10 +1078,22 @@ let CC=null,CCB=null,CC_LOAI='',CC_GPS=null,CC_G=null,CC_ANH='',CC_THANG='',CC_T
 const THU=['CN','T2','T3','T4','T5','T6','T7'];
 function ngayVN(d){return`${THU[new Date(d+'T00:00:00').getDay()]} ${d.slice(8,10)}/${d.slice(5,7)}`}
 function soVN(x){return String(Math.round(x*100)/100).replace('.',',')}
+/* đo liên tục, lấy lần chuẩn nhất: đủ chuẩn (≤30m) thì xong ngay, không thì tối đa 15 giây */
 function layGPS(){return new Promise((ok,loi)=>{if(!navigator.geolocation)return loi(new Error('Máy không hỗ trợ định vị.'));
-  navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy||0)}),
-    e=>loi(new Error(e&&e.code===1?'Chưa cho phép định vị. iPhone: Cài đặt > Quyền riêng tư > Dịch vụ định vị > Safari, chọn Khi dùng app. Android: cho Chrome quyền Vị trí.':'Chưa lấy được vị trí. Bật Định vị, ra chỗ thoáng rồi thử lại.')),
-    {enableHighAccuracy:true,timeout:20000,maximumAge:0})})}
+  let tot=null,xong=false,id=null,h=null;
+  const ket=e=>{if(xong)return;xong=true;clearTimeout(h);if(id!==null)navigator.geolocation.clearWatch(id);
+    if(e)return loi(e);
+    if(!tot)return loi(new Error('Chưa lấy được vị trí. Bật Định vị, ra chỗ thoáng rồi thử lại.'));
+    if(tot.acc>=1000)return loi(new Error(LOI_VT(tot.acc)));ok(tot)};
+  h=setTimeout(()=>ket(),15000);
+  id=navigator.geolocation.watchPosition(p=>{const g={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy||0)};
+      if(!tot||g.acc<tot.acc)tot=g;if(tot.acc<=30)ket()},
+    e=>{if(e&&e.code===1)ket(new Error('Chưa cho phép định vị. iPhone: Cài đặt > Quyền riêng tư > Dịch vụ định vị > Safari, chọn Khi dùng app. Android: cho Chrome quyền Vị trí.'))},
+    {enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  if(xong)navigator.geolocation.clearWatch(id)})}
+function LOI_VT(acc){return`Điện thoại chỉ đang cho vị trí gần đúng (sai số ±${acc}m) nên app không biết bạn có ở cửa hàng hay không. `+(/iPhone|iPad/.test(navigator.userAgent)
+  ?'Vào Cài đặt > Quyền riêng tư > Dịch vụ định vị > Safari (hoặc Trang web Safari), bật "Vị trí chính xác", rồi chấm lại.'
+  :'Vào Cài đặt > Ứng dụng > Chrome > Quyền > Vị trí, bật "Dùng vị trí chính xác". Nếu mục Ứng dụng có "Phiếu SC" và có quyền Vị trí thì bật cả ở đó. Mở lại app rồi chấm lại.')}
 function kcM(a1,o1,a2,o2){const R=6371000,r=x=>x*Math.PI/180,da=r(a2-a1),dn=r(o2-o1);
   const h=Math.sin(da/2)**2+Math.cos(r(a1))*Math.cos(r(a2))*Math.sin(dn/2)**2;return Math.round(2*R*Math.asin(Math.min(1,Math.sqrt(h))))}
 function coViTriCH(){return CC&&CC.cfg&&CC.cfg.lat!==''&&CC.cfg.lng!==''}
@@ -1102,12 +1114,13 @@ async function quetXongCC(t){if(navigator.vibrate)navigator.vibrate(80);
   if(t.indexOf('CUONGTU-CC:')!==0){moBao('<b style="color:var(--bad)">❌ Không phải mã chấm công</b><br><br>Quét đúng mã QR chấm công dán ở cửa hàng.');return}
   CC_QRMA=t;toast('Đang lấy vị trí GPS...',20000);let g;try{g=await CC_GPS}catch(e){$('toast').classList.add('hide');moBao('<b style="color:var(--bad)">❌ Chưa chấm công được</b><br><br>'+esc(e.message));return}
   const cfg=CC.cfg,co=coViTriCH(),kc=co?kcM(+cfg.lat,+cfg.lng,g.lat,g.lng):null;
+  if(g.acc>+cfg.saiSoMax){$('toast').classList.add('hide');moBao(`<b style="color:var(--bad)">❌ GPS chưa đủ chuẩn</b><br><br>Sai số đang là ±${g.acc}m, cho phép tối đa ${esc(cfg.saiSoMax)}m. Bật Wi-Fi, ra gần cửa rồi quét lại.`);return}
   if(!cfg.ngoaiVung&&(!co||kc>+cfg.banKinh)){$('toast').classList.add('hide');
     moBao(co?`<b style="color:var(--bad)">❌ Không chấm công được</b><br><br>Bạn đang cách cửa hàng <b>${kc}m</b>, chỉ chấm được trong vòng ${esc(cfg.banKinh)}m. Hãy tới cửa hàng rồi quét lại.<br><span class="mu">GPS sai số ±${g.acc}m. Nếu đang ở cửa hàng mà vẫn báo xa: bật Wi-Fi, ra gần cửa rồi thử lại.</span>`:'<b style="color:var(--bad)">❌ Không chấm công được</b><br><br>Cửa hàng chưa đặt vị trí. Báo Admin vào Cài đặt chấm công đặt vị trí.');return}
   if(cfg.anh){CC_G=g;$('toast').classList.add('hide');toast('Đã quét mã. Chụp ảnh mặt để xác nhận',4000);$('ccFile').value='';$('ccFile').click();return}
   $('toast').classList.add('hide');moXacNhanCC(g,'')}
 async function ccChonAnh(inp){const f=inp.files&&inp.files[0];if(!f)return;
-  toast('Đang lấy vị trí GPS...',20000);let g;try{g=await CC_GPS}catch(e){toast(e.message,7000);return}
+  toast('Đang lấy vị trí GPS...',20000);let g;try{g=await CC_GPS}catch(e){$('toast').classList.add('hide');moBao('<b style="color:var(--bad)">❌ Chưa chấm công được</b><br><br>'+esc(e.message));return}
   const cfg=CC.cfg,co=coViTriCH(),kc=co?kcM(+cfg.lat,+cfg.lng,g.lat,g.lng):null;
   const ca=caDich(CC_LOAI),tenCa=ca?ca.ten.toLowerCase():'';
   let anh;try{anh=await dongDau(f,`${CC_LOAI==='vao'?'VÀO':'RA'} CA ${tenCa.toUpperCase()} · ${U.ten}`,`${nhanGio(new Date())} · ${g.lat.toFixed(5)}, ${g.lng.toFixed(5)} ±${g.acc}m${co?' · cách CH '+kc+'m':''}`)}catch(e){baoLoi(e);return}
